@@ -684,7 +684,7 @@ class _HomePageState extends State<HomePage> {
           title: Row(
             children: [
               Image.asset(
-                'assets/am_logo.png',
+                'file_00000000d82481f4a99ea1e7ba3d8ad2.png',
                 width: 45,
                 height: 45,
                 fit: BoxFit.contain,
