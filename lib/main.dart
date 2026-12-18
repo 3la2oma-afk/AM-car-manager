@@ -21,14 +21,19 @@ class AMApp extends StatelessWidget {
   const AMApp({super.key});
 
   @override
-  Widget build(BuildConcontexttext ) {
+  Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'A.M',
+      title: 'A.M Car Manager',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF167D70),
         scaffoldBackgroundColor: const Color(0xFFF4F6F7),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF167D70),
+          elevation: 1,
+        ),
       ),
       home: const HomePage(),
     );
@@ -61,7 +66,10 @@ class _HomePageState extends State<HomePage> {
   String tr(String ar, String en) => arabic ? ar : en;
 
   int get total => expenses.fold(
-      0, (sum, item) => sum + ((item['amount'] as num?)?.toInt() ?? 0));
+        0,
+        (sum, item) =>
+            sum + ((item['amount'] as num?)?.toInt() ?? 0),
+      );
 
   @override
   void initState() {
@@ -80,6 +88,7 @@ class _HomePageState extends State<HomePage> {
     arabic = prefs!.getBool('arabic') ?? true;
 
     final raw = prefs!.getString('expenses');
+
     if (raw != null) {
       final decoded = jsonDecode(raw) as List;
       expenses = decoded
@@ -87,7 +96,9 @@ class _HomePageState extends State<HomePage> {
           .toList();
     }
 
-    if (mounted) setState(() => loading = false);
+    if (mounted) {
+      setState(() => loading = false);
+    }
   }
 
   Future<void> saveData() async {
@@ -102,15 +113,23 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> choosePhoto() async {
     final picker = ImagePicker();
-    final image = await picker.pickImage(source: ImageSource.gallery);
+
+    final image = await picker.pickImage(
+      source: ImageSource.gallery,
+    );
+
     if (image == null) return;
 
     final directory = await getApplicationDocumentsDirectory();
+
     final saved = await File(image.path).copy(
       '${directory.path}/car_photo.jpg',
     );
 
-    setState(() => photoPath = saved.path);
+    setState(() {
+      photoPath = saved.path;
+    });
+
     await saveData();
   }
 
@@ -150,8 +169,12 @@ class _HomePageState extends State<HomePage> {
                 carType = typeController.text.trim();
                 plate = plateController.text.trim();
               });
+
               await saveData();
-              if (context.mounted) Navigator.pop(context);
+
+              if (context.mounted) {
+                Navigator.pop(context);
+              }
             },
             child: Text(tr('حفظ', 'Save')),
           ),
@@ -163,6 +186,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> editOdometer() async {
     final currentController =
         TextEditingController(text: currentKm.toString());
+
     final nextController =
         TextEditingController(text: nextOilKm.toString());
 
@@ -184,7 +208,10 @@ class _HomePageState extends State<HomePage> {
               controller: nextController,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: tr('عداد تغيير الزيت القادم', 'Next oil change km'),
+                labelText: tr(
+                  'عداد تغيير الزيت القادم',
+                  'Next oil change km',
+                ),
               ),
             ),
           ],
@@ -197,11 +224,18 @@ class _HomePageState extends State<HomePage> {
           FilledButton(
             onPressed: () async {
               setState(() {
-                currentKm = int.tryParse(currentController.text) ?? currentKm;
-                nextOilKm = int.tryParse(nextController.text) ?? nextOilKm;
+                currentKm =
+                    int.tryParse(currentController.text) ?? currentKm;
+
+                nextOilKm =
+                    int.tryParse(nextController.text) ?? nextOilKm;
               });
+
               await saveData();
-              if (context.mounted) Navigator.pop(context);
+
+              if (context.mounted) {
+                Navigator.pop(context);
+              }
             },
             child: Text(tr('حفظ', 'Save')),
           ),
@@ -213,7 +247,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> addExpense() async {
     final amountController = TextEditingController();
     final notesController = TextEditingController();
-    final kmController = TextEditingController(text: currentKm.toString());
+    final kmController =
+        TextEditingController(text: currentKm.toString());
 
     final categories = [
       tr('وقود', 'Fuel'),
@@ -243,20 +278,27 @@ class _HomePageState extends State<HomePage> {
                     labelText: tr('الفئة', 'Category'),
                   ),
                   items: categories
-                      .map((c) => DropdownMenuItem(
-                            value: c,
-                            child: Text(c),
-                          ))
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(c),
+                        ),
+                      )
                       .toList(),
                   onChanged: (v) {
-                    if (v != null) updateDialog(() => category = v);
+                    if (v != null) {
+                      updateDialog(() => category = v);
+                    }
                   },
                 ),
                 TextField(
                   controller: amountController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: tr('المبلغ بالليرة السورية', 'Amount in SYP'),
+                    labelText: tr(
+                      'المبلغ بالليرة السورية',
+                      'Amount in SYP',
+                    ),
                   ),
                 ),
                 TextField(
@@ -270,7 +312,8 @@ class _HomePageState extends State<HomePage> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    '${tr('التاريخ', 'Date')}: ${DateFormat('yyyy-MM-dd').format(date)}',
+                    '${tr('التاريخ', 'Date')}: '
+                    '${DateFormat('yyyy-MM-dd').format(date)}',
                   ),
                   trailing: const Icon(Icons.calendar_month),
                   onTap: () async {
@@ -280,6 +323,7 @@ class _HomePageState extends State<HomePage> {
                       firstDate: DateTime(2000),
                       lastDate: DateTime(2100),
                     );
+
                     if (selected != null) {
                       updateDialog(() => date = selected);
                     }
@@ -308,7 +352,10 @@ class _HomePageState extends State<HomePage> {
             FilledButton(
               onPressed: () async {
                 final amount = int.tryParse(amountController.text);
-                if (amount == null || amount <= 0) return;
+
+                if (amount == null || amount <= 0) {
+                  return;
+                }
 
                 setState(() {
                   expenses.insert(0, {
@@ -324,6 +371,7 @@ class _HomePageState extends State<HomePage> {
                 });
 
                 await saveData();
+
                 if (dialogContext.mounted) {
                   Navigator.pop(dialogContext);
                 }
@@ -363,15 +411,23 @@ class _HomePageState extends State<HomePage> {
     }
 
     final bytes = excel.encode();
+
     if (bytes == null) return;
 
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/AM_Expenses.xlsx');
+
+    final file = File(
+      '${directory.path}/AM_Expenses.xlsx',
+    );
+
     await file.writeAsBytes(bytes, flush: true);
 
     await Share.shareXFiles(
       [XFile(file.path)],
-      text: tr('تقرير مصاريف السيارة A.M', 'A.M car expenses report'),
+      text: tr(
+        'تقرير مصاريف السيارة A.M',
+        'A.M car expenses report',
+      ),
     );
   }
 
@@ -387,12 +443,22 @@ class _HomePageState extends State<HomePage> {
     };
 
     final directory = await getTemporaryDirectory();
-    final file = File('${directory.path}/AM_Backup.json');
-    await file.writeAsString(jsonEncode(data), flush: true);
+
+    final file = File(
+      '${directory.path}/AM_Backup.json',
+    );
+
+    await file.writeAsString(
+      jsonEncode(data),
+      flush: true,
+    );
 
     await Share.shareXFiles(
       [XFile(file.path)],
-      text: tr('نسخة احتياطية من A.M', 'A.M backup'),
+      text: tr(
+        'نسخة احتياطية من A.M',
+        'A.M backup',
+      ),
     );
   }
 
@@ -402,11 +468,14 @@ class _HomePageState extends State<HomePage> {
       allowedExtensions: ['json'],
     );
 
-    if (result == null || result.files.single.path == null) return;
+    if (result == null || result.files.single.path == null) {
+      return;
+    }
 
     try {
       final content =
           await File(result.files.single.path!).readAsString();
+
       final data = jsonDecode(content) as Map<String, dynamic>;
 
       setState(() {
@@ -415,23 +484,36 @@ class _HomePageState extends State<HomePage> {
         currentKm = data['currentKm'] ?? 0;
         nextOilKm = data['nextOilKm'] ?? 5000;
         arabic = data['arabic'] ?? true;
+
         expenses = (data['expenses'] as List? ?? [])
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
+
         photoPath = data['photoPath'] ?? '';
       });
 
       await saveData();
 
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('تمت استعادة البيانات', 'Backup restored'))),
+        SnackBar(
+          content: Text(
+            tr('تمت استعادة البيانات', 'Backup restored'),
+          ),
+        ),
       );
     } catch (_) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('ملف النسخة الاحتياطية غير صالح', 'Invalid backup file')),
+          content: Text(
+            tr(
+              'ملف النسخة الاحتياطية غير صالح',
+              'Invalid backup file',
+            ),
+          ),
         ),
       );
     }
@@ -450,8 +532,10 @@ class _HomePageState extends State<HomePage> {
     for (final item in expenses) {
       final date = DateTime.parse(item['date']);
       final key = DateFormat('yyyy-MM').format(date);
+
       if (result.containsKey(key)) {
-        result[key] = result[key]! + (item['amount'] as num).toInt();
+        result[key] =
+            result[key]! + (item['amount'] as num).toInt();
       }
     }
 
@@ -462,10 +546,13 @@ class _HomePageState extends State<HomePage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title, style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.bold,
-        )),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         IconButton(
           onPressed: action,
           icon: const Icon(Icons.edit),
@@ -476,6 +563,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget buildComparison() {
     final values = monthlyTotals(3);
+
     final maxValue = values.values.fold<int>(
       0,
       (a, b) => a > b ? a : b,
@@ -488,8 +576,14 @@ class _HomePageState extends State<HomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              tr('مقارنة المصاريف الشهرية', 'Monthly expense comparison'),
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+              tr(
+                'مقارنة المصاريف الشهرية',
+                'Monthly expense comparison',
+              ),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
             ),
             const SizedBox(height: 18),
             Row(
@@ -503,8 +597,10 @@ class _HomePageState extends State<HomePage> {
                 return Expanded(
                   child: Column(
                     children: [
-                      Text(moneyFormat.format(entry.value),
-                          style: const TextStyle(fontSize: 11)),
+                      Text(
+                        moneyFormat.format(entry.value),
+                        style: const TextStyle(fontSize: 11),
+                      ),
                       const SizedBox(height: 6),
                       Container(
                         height: height.clamp(5.0, 110.0),
@@ -515,8 +611,10 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                       const SizedBox(height: 7),
-                      Text(entry.key.substring(5),
-                          style: const TextStyle(fontSize: 12)),
+                      Text(
+                        entry.key.substring(5),
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ],
                   ),
                 );
@@ -524,8 +622,14 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 12),
             Text(
-              tr('المقارنة لآخر 3 أشهر', 'Comparison for the last 3 months'),
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
+              tr(
+                'المقارنة لآخر 3 أشهر',
+                'Comparison for the last 3 months',
+              ),
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 12,
+              ),
             ),
           ],
         ),
@@ -535,6 +639,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget buildExpense(Map<String, dynamic> item) {
     final date = DateTime.parse(item['date']);
+
     return Card(
       child: ListTile(
         leading: const CircleAvatar(
@@ -542,13 +647,16 @@ class _HomePageState extends State<HomePage> {
         ),
         title: Text(item['category']?.toString() ?? ''),
         subtitle: Text(
-          '${DateFormat('yyyy-MM-dd').format(date)}  •  ${item['km']} km\n'
+          '${DateFormat('yyyy-MM-dd').format(date)}  •  '
+          '${item['km']} km\n'
           '${item['notes'] ?? ''}',
         ),
         isThreeLine: true,
         trailing: Text(
           '${moneyFormat.format(item['amount'])} ل.س',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -558,7 +666,9 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     if (loading) {
       return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
       );
     }
 
@@ -566,12 +676,34 @@ class _HomePageState extends State<HomePage> {
     final oilWarning = remaining <= 500;
 
     return Directionality(
-      textDirection: arabic ? ui.TextDirection.rtl : ui.TextDirection.ltr,
+      textDirection: arabic
+          ? ui.TextDirection.rtl
+          : ui.TextDirection.ltr,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text(
-            'A.M',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          title: Row(
+            children: [
+              Image.asset(
+                'assets/am_logo.png',
+                width: 45,
+                height: 45,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(
+                    Icons.directions_car,
+                    size: 40,
+                  );
+                },
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'A.M',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 22,
+                ),
+              ),
+            ],
           ),
           actions: [
             IconButton(
@@ -605,11 +737,13 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
+
         floatingActionButton: FloatingActionButton.extended(
           onPressed: addExpense,
           icon: const Icon(Icons.add),
           label: Text(tr('إضافة مصروف', 'Add expense')),
         ),
+
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
@@ -624,7 +758,10 @@ class _HomePageState extends State<HomePage> {
                       width: double.infinity,
                       child: photoPath.isNotEmpty &&
                               File(photoPath).existsSync()
-                          ? Image.file(File(photoPath), fit: BoxFit.cover)
+                          ? Image.file(
+                              File(photoPath),
+                              fit: BoxFit.cover,
+                            )
                           : Container(
                               color: const Color(0xFFDCE8E6),
                               child: const Center(
@@ -660,11 +797,14 @@ class _HomePageState extends State<HomePage> {
                   TextButton.icon(
                     onPressed: choosePhoto,
                     icon: const Icon(Icons.photo_library),
-                    label: Text(tr('اختيار صورة السيارة', 'Choose car photo')),
+                    label: Text(
+                      tr('اختيار صورة السيارة', 'Choose car photo'),
+                    ),
                   ),
                 ],
               ),
             ),
+
             const SizedBox(height: 12),
 
             Card(
@@ -694,7 +834,12 @@ class _HomePageState extends State<HomePage> {
                         ),
                         Column(
                           children: [
-                            Text(tr('تغيير الزيت القادم', 'Next oil change')),
+                            Text(
+                              tr(
+                                'تغيير الزيت القادم',
+                                'Next oil change',
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               moneyFormat.format(nextOilKm),
@@ -710,10 +855,14 @@ class _HomePageState extends State<HomePage> {
                     const Divider(height: 25),
                     Text(
                       remaining >= 0
-                          ? tr('المتبقي $remaining كم لتغيير الزيت',
-                              '$remaining km until oil change')
-                          : tr('تجاوزت موعد تغيير الزيت بـ ${remaining.abs()} كم',
-                              'Oil change overdue by ${remaining.abs()} km'),
+                          ? tr(
+                              'المتبقي $remaining كم لتغيير الزيت',
+                              '$remaining km until oil change',
+                            )
+                          : tr(
+                              'تجاوزت موعد تغيير الزيت بـ ${remaining.abs()} كم',
+                              'Oil change overdue by ${remaining.abs()} km',
+                            ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
@@ -723,8 +872,10 @@ class _HomePageState extends State<HomePage> {
                     if (oilWarning) ...[
                       const SizedBox(height: 8),
                       Text(
-                        tr('تنبيه: اقترب موعد تغيير الزيت!',
-                            'Warning: Oil change is due soon!'),
+                        tr(
+                          'تنبيه: اقترب موعد تغيير الزيت!',
+                          'Warning: Oil change is due soon!',
+                        ),
                         style: const TextStyle(
                           color: Colors.red,
                           fontWeight: FontWeight.bold,
@@ -737,13 +888,16 @@ class _HomePageState extends State<HomePage> {
             ),
 
             const SizedBox(height: 12),
+
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('إجمالي المصاريف', 'Total expenses')),
+                    Text(
+                      tr('إجمالي المصاريف', 'Total expenses'),
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       '${moneyFormat.format(total)} ل.س',
@@ -755,7 +909,9 @@ class _HomePageState extends State<HomePage> {
                     ),
                     Text(
                       '${expenses.length} ${tr('مصروف', 'expenses')}',
-                      style: const TextStyle(color: Colors.grey),
+                      style: const TextStyle(
+                        color: Colors.grey,
+                      ),
                     ),
                   ],
                 ),
@@ -763,7 +919,9 @@ class _HomePageState extends State<HomePage> {
             ),
 
             const SizedBox(height: 12),
+
             buildComparison(),
+
             const SizedBox(height: 15),
 
             Text(
@@ -773,13 +931,16 @@ class _HomePageState extends State<HomePage> {
                 fontSize: 18,
               ),
             ),
+
             const SizedBox(height: 8),
 
             if (expenses.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(25),
                 child: Center(
-                  child: Text(tr('لا توجد مصاريف بعد', 'No expenses yet')),
+                  child: Text(
+                    tr('لا توجد مصاريف بعد', 'No expenses yet'),
+                  ),
                 ),
               )
             else
