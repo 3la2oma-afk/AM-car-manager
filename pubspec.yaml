@@ -24,3 +24,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - file_00000000d82481f4a99ea1e7ba3d8ad2.png
