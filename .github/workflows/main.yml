@@ -23,14 +23,41 @@ jobs:
       - name: Generate Android
         run: flutter create --platforms=android .
 
-      - name: Set Android compile SDK
+      - name: Force Android compile SDK 36
         run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
-          elif [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
-            sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 36/' android/app/build.gradle
-          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/build.gradle.kts")
+          if p.exists():
+              s = p.read_text()
+              s, n = re.subn(
+                  r'(?m)^(\s*)compileSdk\s*=.*$',
+                  r'\g<1>compileSdk = 36',
+                  s
+              )
+          else:
+              p = Path("android/app/build.gradle")
+              s = p.read_text()
+              s, n = re.subn(
+                  r'(?m)^(\s*)compileSdkVersion\s+.*$',
+                  r'\g<1>compileSdkVersion 36',
+                  s
+              )
+              if n == 0:
+                  s, n = re.subn(
+                      r'(?m)^(\s*)compileSdk\s+.*$',
+                      r'\g<1>compileSdk 36',
+                      s
+                  )
+
+          if n == 0:
+              raise SystemExit("Could not find compileSdk setting")
+
+          p.write_text(s)
+          print("Updated compileSdk to 36")
+          PY
 
       - name: Install dependencies
         run: flutter pub get
