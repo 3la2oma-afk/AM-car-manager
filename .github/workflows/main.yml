@@ -23,44 +23,42 @@ jobs:
       - name: Generate Android
         run: flutter create --platforms=android .
 
-      - name: Force Android compile SDK 36
+      - name: Set App compile SDK 36
+        run: |
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Fix File Picker compile SDK
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          p = Path("android/app/build.gradle.kts")
-          if p.exists():
+          files = list(Path.home().glob(
+              ".pub-cache/hosted/pub.dev/file_picker-*/android/build.gradle*"
+          ))
+
+          if not files:
+              raise SystemExit("File Picker Gradle file not found")
+
+          fixed = False
+          for p in files:
               s = p.read_text()
               s, n = re.subn(
-                  r'(?m)^(\s*)compileSdk\s*=.*$',
-                  r'\g<1>compileSdk = 36',
+                  r'(?m)^(\s*compileSdk(?:Version)?\s*=?\s*)34\b',
+                  r'\g<1>36',
                   s
               )
-          else:
-              p = Path("android/app/build.gradle")
-              s = p.read_text()
-              s, n = re.subn(
-                  r'(?m)^(\s*)compileSdkVersion\s+.*$',
-                  r'\g<1>compileSdkVersion 36',
-                  s
-              )
-              if n == 0:
-                  s, n = re.subn(
-                      r'(?m)^(\s*)compileSdk\s+.*$',
-                      r'\g<1>compileSdk 36',
-                      s
-                  )
+              if n:
+                  p.write_text(s)
+                  fixed = True
+                  print("File Picker compile SDK changed to 36")
 
-          if n == 0:
-              raise SystemExit("Could not find compileSdk setting")
-
-          p.write_text(s)
-          print("Updated compileSdk to 36")
+          if not fixed:
+              raise SystemExit("Could not update File Picker compile SDK")
           PY
-
-      - name: Install dependencies
-        run: flutter pub get
 
       - name: Build APK
         run: flutter build apk --release
