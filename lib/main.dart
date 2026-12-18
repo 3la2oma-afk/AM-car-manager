@@ -20,7 +20,7 @@ class AMApp extends StatelessWidget {
   const AMApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildConcontexttext ) {
     return MaterialApp(
       title: 'A.M',
       debugShowCheckedModeBanner: false,
@@ -565,7 +565,7 @@ class _HomePageState extends State<HomePage> {
     final oilWarning = remaining <= 500;
 
     return Directionality(
-      textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: arabic ? TextDirection.RTL : TextDirection.LTR,
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
