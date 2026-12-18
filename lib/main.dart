@@ -61,15 +61,85 @@ class _HomePageState extends State<HomePage> {
 
   List<Map<String, dynamic>> expenses = [];
 
+  DateTime selectedMonth = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+  );
+
   final moneyFormat = NumberFormat('#,##0', 'en_US');
 
   String tr(String ar, String en) => arabic ? ar : en;
 
-  int get total => expenses.fold(
-        0,
-        (sum, item) =>
-            sum + ((item['amount'] as num?)?.toInt() ?? 0),
+  String monthKey(DateTime date) =>
+      DateFormat('yyyy-MM').format(date);
+
+  String monthName(DateTime date) {
+    const arabicMonths = [
+      'كانون الثاني',
+      'شباط',
+      'آذار',
+      'نيسان',
+      'أيار',
+      'حزيران',
+      'تموز',
+      'آب',
+      'أيلول',
+      'تشرين الأول',
+      'تشرين الثاني',
+      'كانون الأول',
+    ];
+
+    if (arabic) {
+      return '${arabicMonths[date.month - 1]} ${date.year}';
+    }
+
+    return DateFormat('MMMM yyyy', 'en').format(date);
+  }
+
+  bool isSameMonth(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month;
+  }
+
+  List<Map<String, dynamic>> get filteredExpenses {
+    return expenses.where((item) {
+      final date = DateTime.tryParse(
+        item['date']?.toString() ?? '',
       );
+      if (date == null) return false;
+      return isSameMonth(date, selectedMonth);
+    }).toList();
+  }
+
+  int get total {
+    return filteredExpenses.fold(
+      0,
+      (sum, item) =>
+          sum + ((item['amount'] as num?)?.toInt() ?? 0),
+    );
+  }
+
+  List<DateTime> get availableMonths {
+    final months = <String, DateTime>{};
+
+    final now = DateTime.now();
+    final current = DateTime(now.year, now.month);
+    months[monthKey(current)] = current;
+
+    for (final item in expenses) {
+      final date = DateTime.tryParse(
+        item['date']?.toString() ?? '',
+      );
+
+      if (date != null) {
+        final month = DateTime(date.year, date.month);
+        months[monthKey(month)] = month;
+      }
+    }
+
+    final result = months.values.toList();
+    result.sort((a, b) => b.compareTo(a));
+    return result;
+  }
 
   @override
   void initState() {
@@ -97,7 +167,13 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (mounted) {
-      setState(() => loading = false);
+      setState(() {
+        selectedMonth = DateTime(
+          DateTime.now().year,
+          DateTime.now().month,
+        );
+        loading = false;
+      });
     }
   }
 
@@ -226,7 +302,6 @@ class _HomePageState extends State<HomePage> {
               setState(() {
                 currentKm =
                     int.tryParse(currentController.text) ?? currentKm;
-
                 nextOilKm =
                     int.tryParse(nextController.text) ?? nextOilKm;
               });
@@ -244,11 +319,24 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> addExpense() async {
-    final amountController = TextEditingController();
-    final notesController = TextEditingController();
-    final kmController =
-        TextEditingController(text: currentKm.toString());
+  // إضافة مصروف جديد أو تعديل مصروف موجود.
+  Future<void> addExpense({int? editIndex}) async {
+    final oldItem =
+        editIndex == null ? null : expenses[editIndex];
+
+    final editing = editIndex != null;
+
+    final amountController = TextEditingController(
+      text: editing ? oldItem!['amount'].toString() : '',
+    );
+
+    final notesController = TextEditingController(
+      text: editing ? (oldItem!['notes'] ?? '').toString() : '',
+    );
+
+    final kmController = TextEditingController(
+      text: editing ? (oldItem!['km'] ?? '').toString() : '',
+    );
 
     final categories = [
       tr('وقود', 'Fuel'),
@@ -260,14 +348,28 @@ class _HomePageState extends State<HomePage> {
       tr('أخرى', 'Other'),
     ];
 
-    String category = categories.first;
-    DateTime date = DateTime.now();
+    String category = editing
+        ? (oldItem!['category']?.toString() ?? categories.first)
+        : categories.first;
+
+    if (!categories.contains(category)) {
+      category = categories.last;
+    }
+
+    DateTime date = editing
+        ? DateTime.tryParse(oldItem!['date']?.toString() ?? '') ??
+            DateTime.now()
+        : DateTime.now();
 
     await showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, updateDialog) => AlertDialog(
-          title: Text(tr('إضافة مصروف', 'Add expense')),
+          title: Text(
+            editing
+                ? tr('تعديل المصروف', 'Edit expense')
+                : tr('إضافة مصروف', 'Add expense'),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -305,7 +407,10 @@ class _HomePageState extends State<HomePage> {
                   controller: kmController,
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: tr('قراءة العداد', 'Odometer reading'),
+                    labelText: tr(
+                      'قراءة العداد (اختياري)',
+                      'Odometer (optional)',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -333,7 +438,10 @@ class _HomePageState extends State<HomePage> {
                   controller: notesController,
                   maxLines: 3,
                   decoration: InputDecoration(
-                    labelText: tr('الملاحظات', 'Notes'),
+                    labelText: tr(
+                      'الوصف والملاحظات',
+                      'Description and notes',
+                    ),
                     hintText: tr(
                       'اكتب تفاصيل المصروف هنا',
                       'Write expense details here',
@@ -354,20 +462,55 @@ class _HomePageState extends State<HomePage> {
                 final amount = int.tryParse(amountController.text);
 
                 if (amount == null || amount <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        tr('أدخل مبلغاً صحيحاً', 'Enter a valid amount'),
+                      ),
+                    ),
+                  );
                   return;
                 }
 
-                setState(() {
-                  expenses.insert(0, {
-                    'category': category,
-                    'amount': amount,
-                    'km': int.tryParse(kmController.text) ?? currentKm,
-                    'date': date.toIso8601String(),
-                    'notes': notesController.text.trim(),
-                  });
+                final kmText = kmController.text.trim();
+                final km = kmText.isEmpty
+                    ? null
+                    : int.tryParse(kmText);
 
-                  currentKm =
-                      int.tryParse(kmController.text) ?? currentKm;
+                if (kmText.isNotEmpty && km == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        tr(
+                          'قراءة العداد غير صحيحة',
+                          'Invalid odometer reading',
+                        ),
+                      ),
+                    ),
+                  );
+                  return;
+                }
+
+                final newItem = <String, dynamic>{
+                  'category': category,
+                  'amount': amount,
+                  'km': km,
+                  'date': date.toIso8601String(),
+                  'notes': notesController.text.trim(),
+                };
+
+                setState(() {
+                  if (editIndex != null) {
+                    expenses[editIndex] = newItem;
+                  } else {
+                    expenses.insert(0, newItem);
+                  }
+
+                  if (km != null) {
+                    currentKm = km;
+                  }
+
+                  selectedMonth = DateTime(date.year, date.month);
                 });
 
                 await saveData();
@@ -376,12 +519,103 @@ class _HomePageState extends State<HomePage> {
                   Navigator.pop(dialogContext);
                 }
               },
-              child: Text(tr('إضافة', 'Add')),
+              child: Text(
+                editing
+                    ? tr('حفظ التعديل', 'Save changes')
+                    : tr('إضافة', 'Add'),
+              ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> deleteExpense(int index) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('حذف المصروف', 'Delete expense')),
+        content: Text(
+          tr(
+            'هل أنت متأكد من حذف هذا المصروف؟',
+            'Are you sure you want to delete this expense?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(tr('حذف', 'Delete')),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    setState(() {
+      expenses.removeAt(index);
+    });
+
+    await saveData();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(tr('تم حذف المصروف', 'Expense deleted')),
+      ),
+    );
+  }
+
+  Future<void> selectExpenseMonth() async {
+    final months = availableMonths;
+
+    final selected = await showModalBottomSheet<DateTime>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                tr('اختر الشهر', 'Select month'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ...months.map(
+              (month) => ListTile(
+                leading: Icon(
+                  isSameMonth(month, selectedMonth)
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: const Color(0xFF167D70),
+                ),
+                title: Text(monthName(month)),
+                onTap: () => Navigator.pop(sheetContext, month),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (selected != null) {
+      setState(() {
+        selectedMonth = selected;
+      });
+    }
   }
 
   Future<void> exportExcel() async {
@@ -397,28 +631,28 @@ class _HomePageState extends State<HomePage> {
     ]);
 
     for (final item in expenses) {
+      final date = DateTime.tryParse(
+        item['date']?.toString() ?? '',
+      );
+
       sheet.appendRow([
         TextCellValue(
-          DateFormat('yyyy-MM-dd').format(
-            DateTime.parse(item['date']),
-          ),
+          date == null
+              ? ''
+              : DateFormat('yyyy-MM-dd').format(date),
         ),
         TextCellValue(item['category']?.toString() ?? ''),
-        TextCellValue(item['amount'].toString()),
-        TextCellValue(item['km'].toString()),
+        TextCellValue(item['amount']?.toString() ?? '0'),
+        TextCellValue(item['km']?.toString() ?? ''),
         TextCellValue(item['notes']?.toString() ?? ''),
       ]);
     }
 
     final bytes = excel.encode();
-
     if (bytes == null) return;
 
     final directory = await getTemporaryDirectory();
-
-    final file = File(
-      '${directory.path}/AM_Expenses.xlsx',
-    );
+    final file = File('${directory.path}/AM_Expenses.xlsx');
 
     await file.writeAsBytes(bytes, flush: true);
 
@@ -443,10 +677,7 @@ class _HomePageState extends State<HomePage> {
     };
 
     final directory = await getTemporaryDirectory();
-
-    final file = File(
-      '${directory.path}/AM_Backup.json',
-    );
+    final file = File('${directory.path}/AM_Backup.json');
 
     await file.writeAsString(
       jsonEncode(data),
@@ -455,10 +686,7 @@ class _HomePageState extends State<HomePage> {
 
     await Share.shareXFiles(
       [XFile(file.path)],
-      text: tr(
-        'نسخة احتياطية من A.M',
-        'A.M backup',
-      ),
+      text: tr('نسخة احتياطية من A.M', 'A.M backup'),
     );
   }
 
@@ -490,6 +718,11 @@ class _HomePageState extends State<HomePage> {
             .toList();
 
         photoPath = data['photoPath'] ?? '';
+
+        selectedMonth = DateTime(
+          DateTime.now().year,
+          DateTime.now().month,
+        );
       });
 
       await saveData();
@@ -530,12 +763,16 @@ class _HomePageState extends State<HomePage> {
     }
 
     for (final item in expenses) {
-      final date = DateTime.parse(item['date']);
+      final date = DateTime.tryParse(
+        item['date']?.toString() ?? '',
+      );
+      if (date == null) continue;
+
       final key = DateFormat('yyyy-MM').format(date);
 
       if (result.containsKey(key)) {
         result[key] =
-            result[key]! + (item['amount'] as num).toInt();
+            result[key]! + ((item['amount'] as num?)?.toInt() ?? 0);
       }
     }
 
@@ -638,7 +875,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget buildExpense(Map<String, dynamic> item) {
-    final date = DateTime.parse(item['date']);
+    final date = DateTime.tryParse(
+      item['date']?.toString() ?? '',
+    );
+    final index = expenses.indexOf(item);
 
     return Card(
       child: ListTile(
@@ -647,16 +887,40 @@ class _HomePageState extends State<HomePage> {
         ),
         title: Text(item['category']?.toString() ?? ''),
         subtitle: Text(
-          '${DateFormat('yyyy-MM-dd').format(date)}  •  '
-          '${item['km']} km\n'
+          '${date == null ? '' : DateFormat('yyyy-MM-dd').format(date)}'
+          '  •  ${item['km'] ?? '-'} km\n'
           '${item['notes'] ?? ''}',
         ),
         isThreeLine: true,
-        trailing: Text(
-          '${moneyFormat.format(item['amount'])} ل.س',
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${moneyFormat.format(item['amount'])} ل.س',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'edit') {
+                  addExpense(editIndex: index);
+                } else if (value == 'delete') {
+                  deleteExpense(index);
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'edit',
+                  child: Text(tr('تعديل', 'Edit')),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(tr('حذف', 'Delete')),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -737,13 +1001,11 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
-
         floatingActionButton: FloatingActionButton.extended(
           onPressed: addExpense,
           icon: const Icon(Icons.add),
           label: Text(tr('إضافة مصروف', 'Add expense')),
         ),
-
         body: ListView(
           padding: const EdgeInsets.all(14),
           children: [
@@ -804,9 +1066,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-
             const SizedBox(height: 12),
-
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -886,9 +1146,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
-
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -896,7 +1154,15 @@ class _HomePageState extends State<HomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr('إجمالي المصاريف', 'Total expenses'),
+                      tr('إجمالي مصاريف شهر', 'Expenses total for'),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      monthName(selectedMonth),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -908,7 +1174,8 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                     Text(
-                      '${expenses.length} ${tr('مصروف', 'expenses')}',
+                      '${filteredExpenses.length} '
+                      '${tr('مصروف', 'expenses')}',
                       style: const TextStyle(
                         color: Colors.grey,
                       ),
@@ -917,35 +1184,46 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-
             const SizedBox(height: 12),
-
             buildComparison(),
-
             const SizedBox(height: 15),
-
-            Text(
-              tr('سجل المصاريف', 'Expense history'),
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('سجل المصاريف', 'Expense history'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: selectExpenseMonth,
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text(
+                    monthName(selectedMonth),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
             ),
-
             const SizedBox(height: 8),
-
-            if (expenses.isEmpty)
+            if (filteredExpenses.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(25),
                 child: Center(
                   child: Text(
-                    tr('لا توجد مصاريف بعد', 'No expenses yet'),
+                    tr(
+                      'لا توجد مصاريف في هذا الشهر',
+                      'No expenses in this month',
+                    ),
                   ),
                 ),
               )
             else
-              ...expenses.map(buildExpense),
-
+              ...filteredExpenses.map(buildExpense),
             const SizedBox(height: 80),
           ],
         ),
