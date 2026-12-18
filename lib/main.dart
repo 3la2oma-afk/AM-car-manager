@@ -1,5 +1,6 @@
 
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -565,7 +566,7 @@ class _HomePageState extends State<HomePage> {
     final oilWarning = remaining <= 500;
 
     return Directionality(
-      textDirection: arabic ? TextDirection.RTL : TextDirection.LTR,
+      textDirection: arabic ? ui.TextDirection.rtl : ui.TextDirection.ltr,
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
