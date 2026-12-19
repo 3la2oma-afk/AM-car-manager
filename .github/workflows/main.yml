@@ -29,7 +29,8 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-              - name: Generate A.M app icons
+
+      - name: Generate A.M app icons
         run: dart run flutter_launcher_icons
 
       - name: Fix File Picker compile SDK
