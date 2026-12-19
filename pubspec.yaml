@@ -21,8 +21,16 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
   assets:
     - file_00000000d82481f4a99ea1e7ba3d8ad2.png
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "file_00000000d82481f4a99ea1e7ba3d8ad2.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "file_00000000d82481f4a99ea1e7ba3d8ad2.png"
