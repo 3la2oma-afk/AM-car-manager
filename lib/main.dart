@@ -25,6 +25,11 @@ class AMApp extends StatelessWidget {
       title: 'A.M Car Manager',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      builder: (context, child) => Directionality(
+        textDirection: ui.TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF167D70),
@@ -50,7 +55,6 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   SharedPreferences? prefs;
   bool loading = true;
-  bool arabic = true;
 
   String carType = '';
   String plate = '';
@@ -67,8 +71,6 @@ class _HomePageState extends State<HomePage> {
   );
 
   final moneyFormat = NumberFormat('#,##0', 'en_US');
-
-  String tr(String ar, String en) => ar;
 
   String monthKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
@@ -152,7 +154,6 @@ class _HomePageState extends State<HomePage> {
     photoPath = prefs!.getString('photoPath') ?? '';
     currentKm = prefs!.getInt('currentKm') ?? 0;
     nextOilKm = prefs!.getInt('nextOilKm') ?? 5000;
-    arabic = true;
 
     final raw = prefs!.getString('expenses');
 
@@ -180,7 +181,6 @@ class _HomePageState extends State<HomePage> {
     await prefs!.setString('photoPath', photoPath);
     await prefs!.setInt('currentKm', currentKm);
     await prefs!.setInt('nextOilKm', nextOilKm);
-    await prefs!.setBool('arabic', true);
     await prefs!.setString('expenses', jsonEncode(expenses));
   }
 
@@ -213,20 +213,20 @@ class _HomePageState extends State<HomePage> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('بيانات السيارة', 'Car details')),
+        title: const Text('بيانات السيارة'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: typeController,
-              decoration: InputDecoration(
-                labelText: tr('نوع السيارة', 'Car type'),
+              decoration: const InputDecoration(
+                labelText: 'نوع السيارة',
               ),
             ),
             TextField(
               controller: plateController,
-              decoration: InputDecoration(
-                labelText: tr('رقم اللوحة', 'Plate number'),
+              decoration: const InputDecoration(
+                labelText: 'رقم اللوحة',
               ),
             ),
           ],
@@ -234,7 +234,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(tr('إلغاء', 'Cancel')),
+            child: const Text('إلغاء'),
           ),
           FilledButton(
             onPressed: () async {
@@ -249,7 +249,7 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(context);
               }
             },
-            child: Text(tr('حفظ', 'Save')),
+            child: const Text('حفظ'),
           ),
         ],
       ),
@@ -266,25 +266,22 @@ class _HomePageState extends State<HomePage> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('عداد السيارة والزيت', 'Odometer and oil')),
+        title: const Text('عداد السيارة والزيت'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: currentController,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: tr('العداد الحالي (كم)', 'Current km'),
+              decoration: const InputDecoration(
+                labelText: 'العداد الحالي (كم)',
               ),
             ),
             TextField(
               controller: nextController,
               keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: tr(
-                  'عداد تغيير الزيت القادم',
-                  'Next oil change km',
-                ),
+              decoration: const InputDecoration(
+                labelText: 'عداد تغيير الزيت القادم',
               ),
             ),
           ],
@@ -292,7 +289,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(tr('إلغاء', 'Cancel')),
+            child: const Text('إلغاء'),
           ),
           FilledButton(
             onPressed: () async {
@@ -309,13 +306,13 @@ class _HomePageState extends State<HomePage> {
                 Navigator.pop(context);
               }
             },
-            child: Text(tr('حفظ', 'Save')),
+            child: const Text('حفظ'),
           ),
         ],
       ),
     );
   }
-    // إضافة مصروف جديد أو تعديل مصروف موجود.
+
   Future<void> addExpense({int? editIndex}) async {
     final oldItem =
         editIndex == null ? null : expenses[editIndex];
@@ -586,7 +583,8 @@ class _HomePageState extends State<HomePage> {
       });
     }
   }
-    Future<void> exportExcel() async {
+
+  Future<void> exportExcel() async {
     final excel = Excel.createExcel();
     final sheet = excel['المصاريف'];
 
@@ -638,7 +636,6 @@ class _HomePageState extends State<HomePage> {
       'currentKm': currentKm,
       'nextOilKm': nextOilKm,
       'expenses': expenses,
-      'arabic': true,
     };
 
     final directory = await getTemporaryDirectory();
@@ -676,7 +673,6 @@ class _HomePageState extends State<HomePage> {
         plate = data['plate'] ?? '';
         currentKm = data['currentKm'] ?? 0;
         nextOilKm = data['nextOilKm'] ?? 5000;
-        arabic = true;
 
         expenses = (data['expenses'] as List? ?? [])
             .map((e) => Map<String, dynamic>.from(e))
@@ -829,6 +825,34 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void showLogoPreview() {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => Dialog(
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: InteractiveViewer(
+                child: Image.asset(
+                  'file_00000000d82481f4a99ea1e7ba3d8ad2.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'إغلاق',
+              onPressed: () => Navigator.pop(dialogContext),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget buildExpense(Map<String, dynamic> item) {
     final date = DateTime.tryParse(
       item['date']?.toString() ?? '',
@@ -879,6 +903,8 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) {
@@ -898,17 +924,20 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           title: Row(
             children: [
-              Image.asset(
-                'file_00000000d82481f4a99ea1e7ba3d8ad2.png',
-                width: 45,
-                height: 45,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.directions_car,
-                    size: 40,
-                  );
-                },
+              GestureDetector(
+                onTap: showLogoPreview,
+                child: Image.asset(
+                  'file_00000000d82481f4a99ea1e7ba3d8ad2.png',
+                  width: 45,
+                  height: 45,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) {
+                    return const Icon(
+                      Icons.directions_car,
+                      size: 40,
+                    );
+                  },
+                ),
               ),
               const SizedBox(width: 10),
               const Text(
@@ -1150,4 +1179,3 @@ class _HomePageState extends State<HomePage> {
     );
   }
 }
-    
