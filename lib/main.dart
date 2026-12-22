@@ -1203,6 +1203,7 @@ PopupMenuButton<String>(
     if (v == 'restore') restore();
     if (v == 'sound') chooseOilAlertSound();
     if (v == 'testSound') testOilAlertSound();
+    if (v == 'stopSound') stopOilAlertSound();
 if (v == 'removeSound') removeOilAlertSound();
 if (v == 'guide') showUsageGuide();
   },
@@ -1214,6 +1215,7 @@ if (v == 'guide') showUsageGuide();
     PopupMenuDivider(),
     PopupMenuItem(value: 'sound', child: Text('اختيار صوت تنبيه الزيت')),
     PopupMenuItem(value: 'testSound', child: Text('تجربة صوت التنبيه')),
+        PopupMenuItem(value: 'stopSound', child: Text('إيقاف صوت التنبيه')),
     PopupMenuItem(value: 'removeSound', child: Text('حذف الصوت المختار')),
     PopupMenuDivider(),
     PopupMenuItem(value: 'guide', child: Text('تعليمات الاستخدام')),
