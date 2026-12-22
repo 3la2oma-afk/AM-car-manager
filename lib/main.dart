@@ -145,7 +145,25 @@ class _HomePageState extends State<HomePage> {
         (sum, record) =>
             sum + ((record['amount'] as num?)?.toInt() ?? 0),
       );
+      List<Map<String, dynamic>> get filteredMaintenance =>
+      maintenanceRecords.where((record) {
+        final d = DateTime.tryParse('${record['date'] ?? ''}');
+        return d != null && sameMonth(d, selectedMonth);
+      }).toList();
+       
 
+  int get monthlyMaintenanceTotal => filteredMaintenance.fold<int>(
+        0,
+        (sum, record) =>
+            sum + ((record['amount'] as num?)?.toInt() ?? 0),
+      );
+
+  int get fuelTotal => filteredExpenses
+      .where((e) => ['وقود السيارة', 'وقود'].contains('${e['category'] ?? ''}'))
+      .fold<int>(
+        0,
+        (sum, e) => sum + ((e['amount'] as num?)?.toInt() ?? 0),
+      ); 
   @override
   void initState() {
     super.initState();
