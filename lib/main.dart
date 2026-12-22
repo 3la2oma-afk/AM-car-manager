@@ -959,7 +959,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> restore() async {
     try {
       final picked = await FilePicker.platform.pickFiles(
-        type: FileType.any,
+        type: FileType.custom,
+allowedExtensions: ['json'],
          withData: true,
 );
 
