@@ -1219,7 +1219,8 @@ if (v == 'guide') showUsageGuide();
     PopupMenuItem(value: 'guide', child: Text('تعليمات الاستخدام')),
   ],
 ),
- 
+          
+         ],
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
         if (loadError != null)
           Card(child: Padding(padding: const EdgeInsets.all(10),
