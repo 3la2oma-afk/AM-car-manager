@@ -800,13 +800,19 @@ class _HomePageState extends State<HomePage> {
 
     map[monthKey(now)] = DateTime(now.year, now.month);
 
-    for (final e in expenses) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
+   for (final e in expenses) {
+  final d = DateTime.tryParse('${e['date'] ?? ''}');
+  if (d != null) {
+    map[monthKey(d)] = DateTime(d.year, d.month);
+  }
+}
 
-      if (d != null) {
-        map[monthKey(d)] = DateTime(d.year, d.month);
-      }
-    }
+for (final e in maintenanceRecords) {
+  final d = DateTime.tryParse('${e['date'] ?? ''}');
+  if (d != null) {
+    map[monthKey(d)] = DateTime(d.year, d.month);
+  }
+} 
 
     final list = map.values.toList()
       ..sort((a, b) => b.compareTo(a));
