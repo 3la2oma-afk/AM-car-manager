@@ -120,6 +120,7 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, dynamic>> maintenanceRecords = [];
 
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+List<DateTime> comparisonMonths = [];
   final NumberFormat money = NumberFormat('#,##0', 'en_US');
   final DateFormat dateFormat = DateFormat('yyyy-MM-dd');
 
@@ -139,6 +140,8 @@ class _HomePageState extends State<HomePage> {
 
   bool sameMonth(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month;
+  String monthKey(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
   List<Map<String, dynamic>> get filteredExpenses => expenses.where((e) {
         final d = DateTime.tryParse('${e['date'] ?? ''}');
@@ -890,14 +893,22 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> restore() async {
     try {
-   final picked = await FilePicker.platform.pickFiles(   
+         final picked = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['json'],
+        withData: true,
       );
-      if (picked == null || picked.files.isEmpty) return;
-   final file = picked.files.single;   
-      final jsonText = utf8.decode(await file.readAsBytes());
 
+      if (picked == null || picked.files.isEmpty) return;
+
+      final file = picked.files.single;
+      final fileBytes = file.bytes;
+
+      if (fileBytes == null) {
+        throw const FormatException('تعذر قراءة ملف النسخة الاحتياطية');
+      }
+
+      final jsonText = utf8.decode(fileBytes);
       final decoded = jsonDecode(jsonText);
       if (decoded is! Map) throw const FormatException('بنية النسخة غير صحيحة');
       final data = Map<String, dynamic>.from(decoded);
