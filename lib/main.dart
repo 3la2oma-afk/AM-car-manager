@@ -564,11 +564,7 @@ List<DateTime> comparisonMonths = [];
     lastDate: last,
   );
 }
-        context: context,
-        initialDate: initial,
-        firstDate: DateTime(2000),
-        lastDate: DateTime(2100),
-      );
+        
 
   Future<void> addExpense({int? editIndex}) async {
     final old = editIndex == null ? null : expenses[editIndex];
