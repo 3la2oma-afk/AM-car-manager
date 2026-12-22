@@ -11,24 +11,19 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const Color amColor = Color(0xFF167D70);
+
+const Color amColor = Color(0xFF1769AA);
 const String logoAsset = 'file_00000000d82481f4a99ea1e7ba3d8ad2.png';
 
 const List<String> expenseCategories = [
-  'وقود',
-  'إصلاح وميكانيك',
-  'زيوت وفلاتر',
-  'غسيل وتنظيف',
-  'إطارات وبطاريات',
-  'قطع تبديل',
-  'تأمين وترخيص',
-  'صيانة',
-  'تصليح',
-  'زيت',
-  'إطارات',
-  'غسيل',
+  'وقود السيارة',
+  'غسيل السيارة',
+  'التأمين',
+  'المخالفات المرورية',
+  'تجديد الميكانيك',
   'أخرى',
 ];
+
 
 const List<String> maintenanceTypes = [
   'تغيير زيت',
