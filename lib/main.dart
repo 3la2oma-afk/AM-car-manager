@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:excel/excel.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -122,6 +124,8 @@ class _HomePageState extends State<HomePage> {
 
   bool oilAlertMuted = false;
   bool _oilAlertPlayed = false;
+  final AudioPlayer _oilAudioPlayer = AudioPlayer();
+  List<DateTime> comparisonMonths = [];
 
   String monthKey(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
@@ -180,10 +184,32 @@ class _HomePageState extends State<HomePage> {
     return result;
   }
 
+  List<_Record> get allRecordsSorted {
+    final result = <_Record>[];
+    for (var i = 0; i < expenses.length; i++) {
+      final item = expenses[i];
+      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      if (d != null) result.add(_Record(maintenance: false, index: i, data: item, date: d));
+    }
+    for (var i = 0; i < maintenanceRecords.length; i++) {
+      final item = maintenanceRecords[i];
+      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      if (d != null) result.add(_Record(maintenance: true, index: i, data: item, date: d));
+    }
+    result.sort((a, b) => b.date.compareTo(a.date));
+    return result;
+  }
+
   @override
   void initState() {
     super.initState();
     loadData();
+  }
+
+  @override
+  void dispose() {
+    _oilAudioPlayer.dispose();
+    super.dispose();
   }
 
   Future<void> loadData() async {
@@ -220,6 +246,8 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() {
       selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+      final months = availableMonths;
+      comparisonMonths = months.take(3).toList();
       loading = false;
     });
     _checkOilAlert();
@@ -244,12 +272,24 @@ class _HomePageState extends State<HomePage> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> _playOilAlert() async {
+    try {
+      await _oilAudioPlayer.stop();
+      await _oilAudioPlayer.setVolume(1.0);
+      await _oilAudioPlayer.play(AssetSource('oil_alert.wav'));
+    } catch (_) {
+      // Fallback system alert and vibration if audio playback is unavailable.
+      await SystemSound.play(SystemSoundType.alert);
+      await HapticFeedback.vibrate();
+    }
+  }
+
   void _checkOilAlert() {
     if (!mounted || loading || oilAlertMuted || _oilAlertPlayed) return;
     final remaining = nextOilKm - currentKm;
     if (remaining <= 500) {
       _oilAlertPlayed = true;
-      SystemSound.play(SystemSoundType.alert);
+      unawaited(_playOilAlert());
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         message(remaining < 0
@@ -262,6 +302,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> silenceOilAlert() async {
+    await _oilAudioPlayer.stop();
     setState(() => oilAlertMuted = true);
     await saveData();
     message('تم إيقاف التنبيه الصوتي للتنبيهات القادمة');
@@ -574,35 +615,98 @@ class _HomePageState extends State<HomePage> {
     if (picked != null && mounted) setState(() => selectedMonth = picked);
   }
 
-  Map<String, int> lastThreeMonths() {
-    final now = DateTime.now();
-    final result = <String, int>{};
-    for (var i = 2; i >= 0; i--) {
-      final d = DateTime(now.year, now.month - i);
-      result[monthKey(d)] = 0;
+  Future<void> selectComparisonMonths() async {
+    final choices = availableMonths;
+    final selected = comparisonMonths.map(monthKey).toSet();
+    final result = await showDialog<List<DateTime>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
+        title: const Text('اختيار أشهر المقارنة'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(shrinkWrap: true, children: choices.map((month) => CheckboxListTile(
+            dense: true,
+            value: selected.contains(monthKey(month)),
+            title: Text(monthLabel(month)),
+            onChanged: (value) => refresh(() {
+              if (value == true) {
+                selected.add(monthKey(month));
+              } else {
+                selected.remove(monthKey(month));
+              }
+            }),
+          )).toList()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            final picked = choices.where((m) => selected.contains(monthKey(m))).toList()
+              ..sort((a, b) => a.compareTo(b));
+            if (picked.length < 2) return;
+            Navigator.pop(ctx, picked);
+          }, child: const Text('اعتماد')),
+        ],
+      )),
+    );
+    if (result != null && mounted) setState(() => comparisonMonths = result);
+  }
+
+  Map<String, Map<String, int>> selectedMonthsComparison() {
+    final months = comparisonMonths.isEmpty ? availableMonths.take(3).toList() : comparisonMonths;
+    final result = <String, Map<String, int>>{};
+    for (final month in months) {
+      result[monthKey(month)] = {'expenses': 0, 'fuel': 0, 'maintenance': 0, 'total': 0};
     }
-    for (final item in [...expenses, ...maintenanceRecords]) {
+    for (final item in expenses) {
       final d = DateTime.tryParse('${item['date'] ?? ''}');
-      if (d != null && result.containsKey(monthKey(d))) {
-        result[monthKey(d)] = result[monthKey(d)]! +
-            ((item['amount'] as num?)?.toInt() ?? 0);
+      final key = d == null ? '' : monthKey(d);
+      if (!result.containsKey(key)) continue;
+      final amount = (item['amount'] as num?)?.toInt() ?? 0;
+      result[key]!['expenses'] = result[key]!['expenses']! + amount;
+      if (['وقود السيارة', 'وقود'].contains('${item['category'] ?? ''}')) {
+        result[key]!['fuel'] = result[key]!['fuel']! + amount;
       }
+      result[key]!['total'] = result[key]!['total']! + amount;
+    }
+    for (final item in maintenanceRecords) {
+      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final key = d == null ? '' : monthKey(d);
+      if (!result.containsKey(key)) continue;
+      final amount = (item['amount'] as num?)?.toInt() ?? 0;
+      result[key]!['maintenance'] = result[key]!['maintenance']! + amount;
+      result[key]!['total'] = result[key]!['total']! + amount;
     }
     return result;
   }
 
-  Map<String, dynamic> makeBackupData() => {
-    'carType': carType, 'plate': plate, 'photoPath': photoPath,
-    'currentKm': currentKm, 'nextOilKm': nextOilKm,
-    'oilAlertMuted': oilAlertMuted,
-    'expenses': expenses, 'maintenanceRecords': maintenanceRecords,
-  };
+  Future<Map<String, dynamic>> makeBackupData() async {
+    String? photoBase64;
+    if (photoPath.isNotEmpty) {
+      final photo = File(photoPath);
+      if (await photo.exists()) {
+        photoBase64 = base64Encode(await photo.readAsBytes());
+      }
+    }
+    return {
+      'schemaVersion': 2,
+      'createdAt': DateTime.now().toIso8601String(),
+      'carType': carType,
+      'plate': plate,
+      'photoPath': photoPath,
+      'photoBase64': photoBase64,
+      'currentKm': currentKm,
+      'nextOilKm': nextOilKm,
+      'oilAlertMuted': oilAlertMuted,
+      'expenses': expenses,
+      'maintenanceRecords': maintenanceRecords,
+    };
+  }
 
   Future<void> backup() async {
     try {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/AM_Backup.json');
-      await file.writeAsString(jsonEncode(makeBackupData()), flush: true);
+      await file.writeAsString(jsonEncode(await makeBackupData()), flush: true);
       await Share.shareXFiles([XFile(file.path)], text: 'نسخة احتياطية من A.M');
     } catch (e) {
       message('فشل إنشاء النسخة الاحتياطية: $e');
@@ -611,15 +715,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> saveBackupToDevice() async {
     try {
-      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(makeBackupData())));
-      final path = await FilePicker.platform.saveFile(
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await makeBackupData())));
+      final savedUri = await FilePicker.saveFile(
         dialogTitle: 'حفظ النسخة الاحتياطية',
         fileName: 'AM_Backup.json',
-        type: FileType.custom,
-        allowedExtensions: ['json'],
         bytes: bytes,
       );
-      if (path == null) {
+      if (savedUri == null) {
         message('تم إلغاء حفظ النسخة');
       } else {
         message('تم حفظ النسخة الاحتياطية');
@@ -631,30 +733,73 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> restore() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.any, allowMultiple: false, withData: true);
-      if (picked == null || picked.files.isEmpty) return;
-      final file = picked.files.single;
-      final String jsonText;
-      if (file.bytes != null) {
-        jsonText = utf8.decode(file.bytes!);
-      } else if (file.path != null) {
-        jsonText = await File(file.path!).readAsString();
-      } else {
-        throw Exception('تعذر قراءة ملف النسخة الاحتياطية');
+      final picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (picked.isEmpty) return;
+      final file = picked.single;
+      final jsonText = utf8.decode(await file.readAsBytes());
+
+      final decoded = jsonDecode(jsonText);
+      if (decoded is! Map) throw const FormatException('بنية النسخة غير صحيحة');
+      final data = Map<String, dynamic>.from(decoded);
+      final version = (data['schemaVersion'] as num?)?.toInt() ?? 1;
+      if (version < 1 || version > 2) {
+        throw const FormatException('إصدار النسخة غير مدعوم');
       }
-      final data = jsonDecode(jsonText) as Map<String, dynamic>;
-      final restoredExpenses = (data['expenses'] as List? ?? [])
-          .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      final restoredMaintenance = (data['maintenanceRecords'] as List? ?? [])
-          .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (data['expenses'] is! List || data['maintenanceRecords'] is! List) {
+        throw const FormatException('النسخة ناقصة أو تالفة: قوائم السجلات غير موجودة');
+      }
+      final restoredExpenses = (data['expenses'] as List)
+          .map((e) {
+            if (e is! Map) throw const FormatException('يوجد سجل مصروف غير صالح');
+            return Map<String, dynamic>.from(e);
+          }).toList();
+      final restoredMaintenance = (data['maintenanceRecords'] as List)
+          .map((e) {
+            if (e is! Map) throw const FormatException('يوجد سجل صيانة غير صالح');
+            return Map<String, dynamic>.from(e);
+          }).toList();
+      final restoredCurrentKm = (data['currentKm'] as num?)?.toInt();
+      final restoredNextOilKm = (data['nextOilKm'] as num?)?.toInt();
+      if ((restoredCurrentKm ?? 0) < 0 || (restoredNextOilKm ?? 0) < 0) {
+        throw const FormatException('قراءات العداد في النسخة غير صالحة');
+      }
+
       if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('تأكيد استعادة النسخة'),
+          content: const Text(
+            'ستستبدل الاستعادة بيانات السيارة والمصاريف والصيانة الحالية بالبيانات الموجودة في النسخة الاحتياطية.\n\nهل تريد المتابعة؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استعادة')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      String restoredPhotoPath = '${data['photoPath'] ?? ''}';
+      final encodedPhoto = data['photoBase64'];
+      if (encodedPhoto is String && encodedPhoto.isNotEmpty) {
+        final imageBytes = base64Decode(encodedPhoto);
+        final dir = await getApplicationDocumentsDirectory();
+        final restoredPhoto = File('${dir.path}/am_car_photo_restored_${DateTime.now().millisecondsSinceEpoch}.jpg');
+        await restoredPhoto.writeAsBytes(imageBytes, flush: true);
+        restoredPhotoPath = restoredPhoto.path;
+      } else if (restoredPhotoPath.isNotEmpty && !await File(restoredPhotoPath).exists()) {
+        restoredPhotoPath = '';
+      }
+
       setState(() {
-        carType = data['carType'] ?? '';
-        plate = data['plate'] ?? '';
-        photoPath = data['photoPath'] ?? '';
-        currentKm = (data['currentKm'] as num?)?.toInt() ?? 0;
-        nextOilKm = (data['nextOilKm'] as num?)?.toInt() ?? 5000;
+        carType = '${data['carType'] ?? ''}';
+        plate = '${data['plate'] ?? ''}';
+        photoPath = restoredPhotoPath;
+        currentKm = restoredCurrentKm ?? 0;
+        nextOilKm = restoredNextOilKm ?? 5000;
         oilAlertMuted = data['oilAlertMuted'] as bool? ?? false;
         expenses = restoredExpenses;
         maintenanceRecords = restoredMaintenance;
@@ -666,7 +811,7 @@ class _HomePageState extends State<HomePage> {
       _checkOilAlert();
       message('تمت الاستعادة بنجاح');
     } catch (e) {
-      message('تعذرت استعادة النسخة: $e');
+      message('تعذرت استعادة النسخة، ولم يتم تغيير بياناتك: $e');
     }
   }
 
@@ -707,10 +852,30 @@ class _HomePageState extends State<HomePage> {
       }
       final bytes = book.encode();
       if (bytes == null) throw Exception('تعذر إنشاء ملف Excel');
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/AM_Expenses.xlsx');
-      await file.writeAsBytes(bytes, flush: true);
-      await Share.shareXFiles([XFile(file.path)], text: 'تقرير مصاريف وصيانة السيارة A.M');
+      if (!mounted) return;
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(child: Wrap(children: [
+          const ListTile(title: Text('تصدير تقرير Excel')),
+          ListTile(leading: const Icon(Icons.save_alt), title: const Text('حفظ الملف على الجهاز'),
+            onTap: () => Navigator.pop(ctx, 'save')),
+          ListTile(leading: const Icon(Icons.share), title: const Text('مشاركة الملف'),
+            onTap: () => Navigator.pop(ctx, 'share')),
+        ])),
+      );
+      if (action == 'save') {
+        final savedUri = await FilePicker.saveFile(
+          dialogTitle: 'حفظ تقرير Excel',
+          fileName: 'AM_Expenses.xlsx',
+          bytes: Uint8List.fromList(bytes),
+        );
+        message(savedUri != null ? 'تم حفظ تقرير Excel على الجهاز' : 'تم إلغاء حفظ تقرير Excel');
+      } else if (action == 'share') {
+        final dir = await getTemporaryDirectory();
+        final file = File('${dir.path}/AM_Expenses.xlsx');
+        await file.writeAsBytes(bytes, flush: true);
+        await Share.shareXFiles([XFile(file.path)], text: 'تقرير المصاريف والصيانة من A.M');
+      }
     } catch (e) {
       message('فشل تصدير Excel: $e');
     }
@@ -762,6 +927,52 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> deleteExpensesForMonth(DateTime month) async {
+    final count = expenses.where((e) {
+      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      return d != null && sameMonth(d, month);
+    }).length;
+    if (count == 0) { message('لا توجد مصاريف في الشهر المحدد'); return; }
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد حذف مصاريف الشهر'),
+        content: Text('سيتم حذف $count مصروفاً من ${monthLabel(month)} فقط. لن تتأثر سجلات الصيانة أو مصاريف الأشهر الأخرى.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف المصاريف')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => expenses.removeWhere((e) {
+      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      return d != null && sameMonth(d, month);
+    }));
+    await saveData();
+    message('تم حذف مصاريف الشهر المحدد');
+  }
+
+  Future<void> deleteAllMaintenance() async {
+    if (maintenanceRecords.isEmpty) { message('لا توجد سجلات صيانة'); return; }
+    final count = maintenanceRecords.length;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد حذف سجلات الصيانة'),
+        content: Text('سيتم حذف جميع سجلات الصيانة وعددها $count فقط. لن تتأثر المصاريف.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف الصيانة')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => maintenanceRecords.clear());
+    await saveData();
+    message('تم حذف سجلات الصيانة فقط');
+  }
+
   Future<void> openUnifiedRegister() async {
     await Navigator.push(context, MaterialPageRoute(
       builder: (_) => UnifiedRegisterPage(
@@ -787,6 +998,8 @@ class _HomePageState extends State<HomePage> {
             await deleteRecord(_Record(maintenance: true, index: i, data: item, date: d));
           }
         },
+        onDeleteAllExpensesForMonth: deleteExpensesForMonth,
+        onDeleteAllMaintenance: deleteAllMaintenance,
       ),
     ));
     if (mounted) setState(() {});
@@ -799,9 +1012,9 @@ class _HomePageState extends State<HomePage> {
     }
     final remaining = nextOilKm - currentKm;
     final oilDue = remaining <= 500;
-    final recent = monthlyRecords.take(5).toList();
-    final compare = lastThreeMonths();
-    final maxAmount = compare.values.fold<int>(0, (a, b) => a > b ? a : b);
+    final recent = allRecordsSorted.take(3).toList();
+    final compare = selectedMonthsComparison();
+    final maxAmount = compare.values.map((v) => v['total'] ?? 0).fold<int>(0, (a, b) => a > b ? a : b);
 
     return Scaffold(
       appBar: AppBar(
@@ -932,7 +1145,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 8),
         if (recent.isEmpty)
           const Card(child: Padding(padding: EdgeInsets.all(18),
-            child: Center(child: Text('لا توجد عمليات مسجلة في هذا الشهر'))))
+            child: Center(child: Text('لا توجد عمليات مسجلة حتى الآن'))))
         else
           ...recent.map(_recordTile),
         OutlinedButton.icon(
@@ -943,26 +1156,46 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 12),
         Card(child: Padding(padding: const EdgeInsets.all(15), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('مقارنة آخر 3 أشهر',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Row(children: [
+              const Expanded(child: Text('مقارنة الأشهر',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+              TextButton.icon(
+                onPressed: selectComparisonMonths,
+                icon: const Icon(Icons.tune),
+                label: const Text('اختيار الأشهر'),
+              ),
+            ]),
             const SizedBox(height: 14),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: compare.entries.map((entry) {
-              final parts = entry.key.split('-');
-              final monthNum = int.tryParse(parts.last) ?? 0;
-              final height = maxAmount == 0 ? 5.0 :
-                (100.0 * entry.value / maxAmount).clamp(5.0, 100.0).toDouble();
-              return Expanded(child: Column(children: [
-                FittedBox(child: Text(money.format(entry.value), style: const TextStyle(fontSize: 10))),
-                const SizedBox(height: 5),
-                Container(height: height, width: 34,
-                  decoration: BoxDecoration(color: amColor, borderRadius: BorderRadius.circular(6))),
-                const SizedBox(height: 5),
-                Text('$monthNum'),
-              ]));
-            }).toList()),
-            const SizedBox(height: 4),
-            const Text('تشمل المقارنة المصاريف والصيانة معاً',
-              style: TextStyle(fontSize: 11, color: Colors.black54)),
+            if (compare.isEmpty)
+              const Text('لا توجد أشهر كافية للمقارنة')
+            else ...[
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: compare.entries.map((entry) {
+                  final parts = entry.key.split('-');
+                  final monthNum = int.tryParse(parts.last) ?? 0;
+                  final values = entry.value;
+                  final totalAmount = values['total'] ?? 0;
+                  final height = maxAmount == 0 ? 5.0 :
+                    (100.0 * totalAmount / maxAmount).clamp(5.0, 100.0).toDouble();
+                  return SizedBox(width: 82, child: Column(children: [
+                    Text(money.format(totalAmount), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    Container(height: height, width: 30,
+                      decoration: BoxDecoration(color: amColor, borderRadius: BorderRadius.circular(6))),
+                    const SizedBox(height: 5),
+                    Text('$monthNum'),
+                    const SizedBox(height: 7),
+                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 9)),
+                    Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 9, color: Colors.deepOrange)),
+                    Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 9, color: Colors.green)),
+                  ]));
+                }).toList(),
+              )),
+              const SizedBox(height: 4),
+              const Text('الإجمالي والمصاريف والوقود والصيانة لكل شهر • اختر شهرين أو أكثر',
+                style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ],
           ],
         ))),
       ]),
@@ -979,8 +1212,10 @@ class _HomePageState extends State<HomePage> {
               child: Wrap(children: [
                 ListTile(leading: const Icon(Icons.file_download), title: const Text('تصدير Excel'),
                   onTap: () { Navigator.pop(ctx); exportExcel(); }),
-                ListTile(leading: const Icon(Icons.backup), title: const Text('نسخة احتياطية'),
+                ListTile(leading: const Icon(Icons.backup), title: const Text('نسخة احتياطية ومشاركة'),
                   onTap: () { Navigator.pop(ctx); backup(); }),
+                ListTile(leading: const Icon(Icons.save_alt), title: const Text('حفظ نسخة احتياطية على الجهاز'),
+                  onTap: () { Navigator.pop(ctx); saveBackupToDevice(); }),
                 ListTile(leading: const Icon(Icons.restore), title: const Text('استعادة نسخة'),
                   onTap: () { Navigator.pop(ctx); restore(); }),
               ]),
@@ -1015,6 +1250,8 @@ class UnifiedRegisterPage extends StatefulWidget {
   final Future<void> Function(int) onEditMaintenance;
   final Future<void> Function(int) onDeleteExpense;
   final Future<void> Function(int) onDeleteMaintenance;
+  final Future<void> Function(DateTime) onDeleteAllExpensesForMonth;
+  final Future<void> Function() onDeleteAllMaintenance;
 
   const UnifiedRegisterPage({
     super.key,
@@ -1028,6 +1265,8 @@ class UnifiedRegisterPage extends StatefulWidget {
     required this.onEditMaintenance,
     required this.onDeleteExpense,
     required this.onDeleteMaintenance,
+    required this.onDeleteAllExpensesForMonth,
+    required this.onDeleteAllMaintenance,
   });
 
   @override
@@ -1039,6 +1278,7 @@ class _UnifiedRegisterPageState extends State<UnifiedRegisterPage> {
   String selectedType = 'الكل';
   String selectedGroup = 'الكل';
   String query = '';
+  bool selectAll = false;
   final searchController = TextEditingController();
 
   @override
@@ -1121,7 +1361,7 @@ class _UnifiedRegisterPageState extends State<UnifiedRegisterPage> {
               value: selectedType,
               decoration: const InputDecoration(labelText: 'نوع العملية'),
               items: const ['الكل', 'مصروف', 'صيانة'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-              onChanged: (v) { if (v != null) setState(() => selectedType = v); },
+              onChanged: (v) { if (v != null) setState(() { selectedType = v; selectAll = false; }); },
             )),
             const SizedBox(width: 8),
             Expanded(child: DropdownButtonFormField<String>(
@@ -1155,6 +1395,34 @@ class _UnifiedRegisterPageState extends State<UnifiedRegisterPage> {
                 style: const TextStyle(color: amColor, fontSize: 18, fontWeight: FontWeight.bold)),
             ]),
           )),
+          if (selectedType == 'مصروف' || selectedType == 'صيانة') ...[
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: selectAll,
+              title: Text(selectedType == 'مصروف'
+                  ? 'تحديد كل مصاريف ${monthLabel(selectedMonth)}'
+                  : 'تحديد جميع سجلات الصيانة'),
+              subtitle: const Text('يقتصر التحديد على القسم المختار فقط'),
+              onChanged: (value) => setState(() => selectAll = value ?? false),
+            ),
+            if (selectAll)
+              SizedBox(width: double.infinity, child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: Colors.red.shade700),
+                onPressed: () async {
+                  if (selectedType == 'مصروف') {
+                    await widget.onDeleteAllExpensesForMonth(selectedMonth);
+                  } else {
+                    await widget.onDeleteAllMaintenance();
+                  }
+                  if (mounted) setState(() => selectAll = false);
+                },
+                icon: const Icon(Icons.delete_sweep),
+                label: Text(selectedType == 'مصروف'
+                    ? 'حذف المصاريف المحددة للشهر'
+                    : 'حذف سجلات الصيانة المحددة'),
+              )),
+          ],
         ])),
         Expanded(child: records.isEmpty
             ? const Center(child: Text('لا توجد عمليات مطابقة'))
