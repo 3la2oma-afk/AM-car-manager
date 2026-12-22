@@ -547,7 +547,23 @@ List<DateTime> comparisonMonths = [];
     next.dispose();
   }
 
-  Future<DateTime?> _pickDate(DateTime initial) => showDatePicker(
+  Future<DateTime?> _pickDate(DateTime initial) {
+  final first = DateTime(2000);
+  final last = DateTime(2027, 12, 31);
+
+  final safeInitial = initial.isAfter(last)
+      ? last
+      : initial.isBefore(first)
+          ? first
+          : initial;
+
+  return showDatePicker(
+    context: context,
+    initialDate: safeInitial,
+    firstDate: first,
+    lastDate: last,
+  );
+}
         context: context,
         initialDate: initial,
         firstDate: DateTime(2000),
