@@ -114,6 +114,7 @@ class _HomePageState extends State<HomePage> {
   String photoPath = '';
   int currentKm = 0;
   int nextOilKm = 5000;
+  String oilAlertSoundPath = '';
 
   List<Map<String, dynamic>> expenses = [];
   List<Map<String, dynamic>> maintenanceRecords = [];
@@ -122,13 +123,11 @@ class _HomePageState extends State<HomePage> {
   final NumberFormat money = NumberFormat('#,##0', 'en_US');
   final DateFormat dateFormat = DateFormat('yyyy-MM-dd');
 
-  bool oilAlertMuted = false;
+    bool oilAlertMuted = false;
   bool _oilAlertPlayed = false;
   final AudioPlayer _oilAudioPlayer = AudioPlayer();
-  List<DateTime> comparisonMonths = [];
 
-  String monthKey(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+  
 
   String monthLabel(DateTime d) {
     const months = [
@@ -220,6 +219,7 @@ class _HomePageState extends State<HomePage> {
       photoPath = prefs!.getString('photoPath') ?? '';
       currentKm = prefs!.getInt('currentKm') ?? 0;
       nextOilKm = prefs!.getInt('nextOilKm') ?? 5000;
+      oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
       oilAlertMuted = prefs!.getBool('oilAlertMuted') ?? false;
 
       final raw = prefs!.getString('expenses');
@@ -261,6 +261,7 @@ class _HomePageState extends State<HomePage> {
     await prefs!.setInt('currentKm', currentKm);
     await prefs!.setInt('nextOilKm', nextOilKm);
     await prefs!.setBool('oilAlertMuted', oilAlertMuted);
+    await prefs!.setString('oilAlertSoundPath', oilAlertSoundPath);
     await prefs!.setString('expenses', jsonEncode(expenses));
     await prefs!.setString('maintenanceRecords', jsonEncode(maintenanceRecords));
   }
@@ -273,16 +274,20 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _playOilAlert() async {
-    try {
-      await _oilAudioPlayer.stop();
-      await _oilAudioPlayer.setVolume(1.0);
-      await _oilAudioPlayer.play(AssetSource('oil_alert.wav'));
-    } catch (_) {
-      // Fallback system alert and vibration if audio playback is unavailable.
-      await SystemSound.play(SystemSoundType.alert);
-      await HapticFeedback.vibrate();
-    }
+  if (oilAlertSoundPath.isEmpty) return;
+
+  try {
+    await _oilAudioPlayer.stop();
+    await _oilAudioPlayer.setVolume(1.0);
+    await _oilAudioPlayer.play(
+      DeviceFileSource(oilAlertSoundPath),
+    );
+  } catch (_) {
+    message('تعذر تشغيل الصوت المختار');
   }
+}
+      
+  
 
   void _checkOilAlert() {
     if (!mounted || loading || oilAlertMuted || _oilAlertPlayed) return;
@@ -307,6 +312,158 @@ class _HomePageState extends State<HomePage> {
     await saveData();
     message('تم إيقاف التنبيه الصوتي للتنبيهات القادمة');
   }
+  
+  Future<void> chooseOilAlertSound() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+      );
+
+      if (picked == null || picked.files.isEmpty) return;
+
+      final sourcePath = picked.files.single.path;
+      if (sourcePath == null) {
+        message('تعذر الوصول إلى ملف الصوت');
+        return;
+      }
+
+      final appDir = await getApplicationDocumentsDirectory();
+      final soundDir = Directory('${appDir.path}/sounds');
+
+      if (!await soundDir.exists()) {
+        await soundDir.create(recursive: true);
+      }
+
+      final originalName = picked.files.single.name;
+      final extension = originalName.contains('.')
+          ? originalName.split('.').last
+          : 'mp3';
+
+      final savedFile = File(
+        '${soundDir.path}/oil_alert_${DateTime.now().millisecondsSinceEpoch}.$extension',
+      );
+
+      await File(sourcePath).copy(savedFile.path);
+
+      await _oilAudioPlayer.stop();
+
+      setState(() {
+        oilAlertSoundPath = savedFile.path;
+      });
+
+      await saveData();
+
+      message('تم اختيار صوت التنبيه وحفظه');
+    } catch (_) {
+      message('تعذر اختيار ملف الصوت');
+    }
+  }
+
+  Future<void> testOilAlertSound() async {
+    if (oilAlertSoundPath.isEmpty) {
+      message('اختر صوت التنبيه أولاً');
+      return;
+    }
+
+    try {
+      final soundFile = File(oilAlertSoundPath);
+
+      if (!await soundFile.exists()) {
+        message('ملف الصوت غير موجود، اختر صوتاً جديداً');
+        return;
+      }
+
+      await _oilAudioPlayer.stop();
+      await _oilAudioPlayer.setVolume(1.0);
+      await _oilAudioPlayer.play(
+        DeviceFileSource(oilAlertSoundPath),
+      );
+    } catch (_) {
+      message('تعذر تشغيل الصوت المختار');
+    }
+  }
+
+  Future<void> removeOilAlertSound() async {
+    try {
+      await _oilAudioPlayer.stop();
+
+      if (oilAlertSoundPath.isNotEmpty) {
+        final appDir = await getApplicationDocumentsDirectory();
+        final soundDir = Directory('${appDir.path}/sounds');
+        final selectedFile = File(oilAlertSoundPath);
+
+        if (await selectedFile.exists() &&
+            selectedFile.parent.path == soundDir.path) {
+          await selectedFile.delete();
+        }
+      }
+
+      setState(() {
+        oilAlertSoundPath = '';
+      });
+
+      await saveData();
+
+      message('تم حذف صوت التنبيه المختار');
+    } catch (_) {
+      message('تعذر حذف صوت التنبيه');
+    }
+  }
+    
+
+  void showUsageGuide() {
+  
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعليمات استخدام A.M Car Manager'),
+        content: const SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'A.M Car Manager\n'
+                'إعداد وتطوير: Alaa.Mhli',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              SizedBox(height: 16),
+              Text(
+                '1. بيانات السيارة\n'
+                'أدخل نوع السيارة ورقم اللوحة، ويمكنك إضافة صورة لسيارتك.\n\n'
+                '2. العداد وتغيير الزيت\n'
+                'أدخل قراءة العداد الحالية وقراءة العداد القادمة لتغيير الزيت. '
+                'سيظهر تنبيه عند اقتراب موعد التغيير أو تجاوزه.\n\n'
+                '3. صوت تنبيه الزيت\n'
+                'من قائمة المزيد اختر صوت التنبيه، ثم حدد ملفاً من هاتفك. '
+                'يمكنك تجربة الصوت أو حذفه. لا يوجد صوت افتراضي.\n\n'
+                '4. إضافة المصاريف\n'
+                'سجل مصاريف السيارة مثل الوقود والغسيل والتأمين والمخالفات والتجديد والمصاريف الأخرى.\n\n'
+                '5. الصيانة\n'
+                'سجل عمليات الصيانة مع وصف العملية وتكلفتها وتاريخها.\n\n'
+                '6. سجل المصاريف والصيانة\n'
+                'يمكنك مراجعة العمليات والبحث والتصفية حسب الشهر والنوع.\n\n'
+                '7. مقارنة الأشهر\n'
+                'استخدم المقارنة لمراجعة مصاريف شهرين أو ثلاثة أشهر.\n\n'
+                '8. Excel والنسخ الاحتياطي\n'
+                'يمكنك تصدير البيانات إلى Excel وإنشاء نسخة احتياطية لاستعادتها عند الحاجة.\n\n'
+                'احرص على الاحتفاظ بنسخة احتياطية دورياً.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
 
   Future<void> editCar() async {
     final type = TextEditingController(text: carType);
@@ -716,7 +873,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> saveBackupToDevice() async {
     try {
       final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await makeBackupData())));
-      final savedUri = await FilePicker.saveFile(
+      final savedUri = await FilePicker.platform.saveFile(
         dialogTitle: 'حفظ النسخة الاحتياطية',
         fileName: 'AM_Backup.json',
         bytes: bytes,
@@ -733,12 +890,12 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> restore() async {
     try {
-      final picked = await FilePicker.pickFiles(
+   final picked = await FilePicker.platform.pickFiles(   
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (picked.isEmpty) return;
-      final file = picked.single;
+      if (picked == null || picked.files.isEmpty) return;
+   final file = picked.files.single;   
       final jsonText = utf8.decode(await file.readAsBytes());
 
       final decoded = jsonDecode(jsonText);
@@ -864,7 +1021,7 @@ class _HomePageState extends State<HomePage> {
         ])),
       );
       if (action == 'save') {
-        final savedUri = await FilePicker.saveFile(
+     final savedUri = await FilePicker.platform.saveFile(   
           dialogTitle: 'حفظ تقرير Excel',
           fileName: 'AM_Expenses.xlsx',
           bytes: Uint8List.fromList(bytes),
@@ -1025,23 +1182,33 @@ class _HomePageState extends State<HomePage> {
           const Text('A.M', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
         ]),
         actions: [
-          PopupMenuButton<String>(
-            tooltip: 'القائمة',
-            onSelected: (v) {
-              if (v == 'excel') exportExcel();
-              if (v == 'backup') backup();
-              if (v == 'saveBackup') saveBackupToDevice();
-              if (v == 'restore') restore();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'excel', child: Text('تصدير Excel')),
-              PopupMenuItem(value: 'backup', child: Text('نسخة احتياطية ومشاركة')),
-              PopupMenuItem(value: 'saveBackup', child: Text('حفظ نسخة احتياطية على الجهاز')),
-              PopupMenuItem(value: 'restore', child: Text('استعادة نسخة')),
-            ],
-          ),
-        ],
-      ),
+         
+PopupMenuButton<String>(
+  tooltip: 'القائمة',
+  onSelected: (v) {
+    if (v == 'excel') exportExcel();
+    if (v == 'backup') backup();
+    if (v == 'saveBackup') saveBackupToDevice();
+    if (v == 'restore') restore();
+    if (v == 'sound') chooseOilAlertSound();
+    if (v == 'testSound') testOilAlertSound();
+if (v == 'removeSound') removeOilAlertSound();
+if (v == 'guide') showUsageGuide();
+  },
+  itemBuilder: (_) => const [
+    PopupMenuItem(value: 'excel', child: Text('تصدير Excel')),
+    PopupMenuItem(value: 'backup', child: Text('نسخة احتياطية ومشاركة')),
+    PopupMenuItem(value: 'saveBackup', child: Text('حفظ نسخة احتياطية على الجهاز')),
+    PopupMenuItem(value: 'restore', child: Text('استعادة نسخة')),
+    PopupMenuDivider(),
+    PopupMenuItem(value: 'sound', child: Text('اختيار صوت تنبيه الزيت')),
+    PopupMenuItem(value: 'testSound', child: Text('تجربة صوت التنبيه')),
+    PopupMenuItem(value: 'removeSound', child: Text('حذف الصوت المختار')),
+    PopupMenuDivider(),
+    PopupMenuItem(value: 'guide', child: Text('تعليمات الاستخدام')),
+  ],
+),
+ 
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
         if (loadError != null)
           Card(child: Padding(padding: const EdgeInsets.all(10),
