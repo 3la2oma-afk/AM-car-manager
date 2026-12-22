@@ -1014,7 +1014,7 @@ final data = jsonDecode(jsonText) as Map<String, dynamic>;
 
       await saveData();
 
-      message('تمت استعادة البيانات');
+      message('تمت الاستعادة. عدد سجلات الصيانة: ${restoredMaintenance.length}');
     } catch (e) {
       message('تعذرت استعادة النسخة: $e');
     }
