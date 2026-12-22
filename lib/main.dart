@@ -615,6 +615,11 @@ List<DateTime> comparisonMonths = [];
               message('تحقق من المبلغ وقراءة العداد');
               return;
             }
+           if (DateTime(date.year, date.month, date.day)
+    .isAfter(DateTime(2027, 12, 31))) {
+  message('انتهت فترة التسجيل المسموح بها');
+  return;
+} 
             Navigator.pop(ctx, {
               'category': category, 'amount': value, 'km': kmValue,
               'date': date.toIso8601String(), 'notes': notes.text.trim(),
