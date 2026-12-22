@@ -959,19 +959,26 @@ class _HomePageState extends State<HomePage> {
   Future<void> restore() async {
     try {
       final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-      );
+        type: FileType.any,
+         withData: true,
+);
 
-      if (picked == null ||
-          picked.files.isEmpty ||
-          picked.files.single.path == null) {
-        return;
-      }
+     if (picked == null || picked.files.isEmpty) {
+  return;
+} 
+final file = picked.files.single;
 
-      final data = jsonDecode(
-        await File(picked.files.single.path!).readAsString(),
-      ) as Map<String, dynamic>;
+final String jsonText;
+
+if (file.bytes != null) {
+  jsonText = utf8.decode(file.bytes!);
+} else if (file.path != null) {
+  jsonText = await File(file.path!).readAsString();
+} else {
+  throw Exception('تعذر قراءة ملف النسخة الاحتياطية');
+}
+
+final data = jsonDecode(jsonText) as Map<String, dynamic>; 
 
       final restoredExpenses = (data['expenses'] as List? ?? [])
           .whereType<Map>()
