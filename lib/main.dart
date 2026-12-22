@@ -958,19 +958,17 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> restore() async {
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-allowedExtensions: ['json'],
-         withData: true,
-);
-
-     if (picked == null || picked.files.isEmpty) {
+    final picked = await FilePicker.platform.pickFiles(
+  type: FileType.any,
+  allowMultiple: false,
+  withData: true,
+);  
+    if (picked == null || picked.files.isEmpty) {
   return;
 } 
 final file = picked.files.single;
 
 final String jsonText;
-
 if (file.bytes != null) {
   jsonText = utf8.decode(file.bytes!);
 } else if (file.path != null) {
