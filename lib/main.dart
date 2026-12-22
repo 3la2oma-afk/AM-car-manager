@@ -1384,8 +1384,7 @@ if (v == 'guide') showUsageGuide();
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: compare.entries.map((entry) {
-                  final parts = entry.key.split('-');
-                  final monthNum = int.tryParse(parts.last) ?? 0;
+                  
                   final values = entry.value;
                   final totalAmount = values['total'] ?? 0;
                   final height = maxAmount == 0 ? 5.0 :
@@ -1396,7 +1395,8 @@ if (v == 'guide') showUsageGuide();
                     Container(height: height, width: 30,
                       decoration: BoxDecoration(color: amColor, borderRadius: BorderRadius.circular(6))),
                     const SizedBox(height: 5),
-                    Text('$monthNum'),
+                    Text(monthLabel(DateTime.parse('${entry.key}-01')),
+    style: const TextStyle(fontSize: 10)),
                     const SizedBox(height: 7),
                     Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 9)),
                     Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 9, color: Colors.deepOrange)),
