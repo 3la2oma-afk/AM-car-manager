@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - development/am-upgrades-2027-1
 
 jobs:
   build:
