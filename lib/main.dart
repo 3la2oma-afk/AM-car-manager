@@ -385,6 +385,14 @@ List<DateTime> comparisonMonths = [];
       message('تعذر تشغيل الصوت المختار');
     }
   }
+    Future<void> stopOilAlertSound() async {
+    try {
+      await _oilAudioPlayer.stop();
+      message('تم إيقاف صوت التنبيه');
+    } catch (_) {
+      message('تعذر إيقاف الصوت');
+    }
+  }
 
   Future<void> removeOilAlertSound() async {
     try {
