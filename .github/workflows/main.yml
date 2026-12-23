@@ -40,7 +40,9 @@ jobs:
 
       - name: Run Flutter tests
         shell: bash
-        run: | 
+        run: |
+          if git ls-files 'test/*_test.dart' | grep -q .; then
+            flutter test
           else
             echo "No tracked Dart tests found; skipping flutter test."
           fi
