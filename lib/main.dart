@@ -1291,7 +1291,9 @@ Future<void> exportExcel() async {
       }
     } else if (action == 'share') {
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/AM_Expenses.xlsx');
+      final file = File(
+  '${dir.path}/${generateFileName('AM_Expenses', 'xlsx')}',
+);
 
       await file.writeAsBytes(excelBytes, flush: true);
 
