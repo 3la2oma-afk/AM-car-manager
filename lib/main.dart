@@ -799,7 +799,9 @@ String generateFileName(String prefix, String extension) {
       }
 
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/AM_Expenses.xlsx');
+      final file = File(
+  '${dir.path}/${generateFileName('AM_Expenses', 'xlsx')}',
+);
 
       await file.writeAsBytes(bytes, flush: true);
 
