@@ -1558,8 +1558,8 @@ if (v == 'guide') showUsageGuide();
           
          ],
              ), 
-      body: NestedScrollView(
-  headerSliverBuilder: (context, innerBoxIsScrolled) => [
+      body: headerSliverBuilderNestedScrollView(
+  : (context, innerBoxIsScrolled) => [
     SliverPersistentHeader(
   pinned: true,
   delegate: _CarHeaderDelegate(
@@ -1648,64 +1648,9 @@ if (v == 'guide') showUsageGuide();
     },
   ),
 ),
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Color(0xDD000000),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 16,
-                left: 60,
-                bottom: 10,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      carType.isEmpty ? 'أضف نوع السيارة' : carType,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      plate.isEmpty ? 'أضف رقم اللوحة' : plate,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 6,
-                bottom: 5,
-                child: IconButton(
-                  onPressed: editCar,
-                  icon: const Icon(
-                    Icons.edit,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
-  ],
+      ],
   body: ListView(
+              
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
     children: [
         if (loadError != null)
