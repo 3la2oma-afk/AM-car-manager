@@ -1090,7 +1090,15 @@ Future<void> silenceOilAlert() async {
       message('تعذر حفظ النسخة على الجهاز: $e');
     }
   }
+   String generateFileName(String prefix, [String? extension]) {
+  final now = DateTime.now();
+  final timestamp = DateFormat('yyyy-MM-dd_HH-mm-ss').format(now);
+  final baseName = '${prefix}_$timestamp';
 
+  return extension == null || extension.isEmpty
+      ? baseName
+      : '$baseName.$extension';
+}
   Future<void> restore() async {
     try {
        final picked = await FilePicker.platform.pickFiles(
