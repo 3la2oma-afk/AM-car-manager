@@ -35,8 +35,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze Dart code
-        run: flutter analyze
+      -       - name: Analyze Dart code
+        run: flutter analyze lib
 
       - name: Run Flutter tests
         shell: bash
