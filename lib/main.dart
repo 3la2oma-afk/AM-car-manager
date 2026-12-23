@@ -1656,26 +1656,7 @@ if (v == 'guide') showUsageGuide();
         if (loadError != null)
           Card(child: Padding(padding: const EdgeInsets.all(10),
             child: Text(loadError!, style: const TextStyle(color: Colors.red)))),
-        Card(clipBehavior: Clip.antiAlias, child: Column(children: [
-          GestureDetector(
-            onTap: choosePhoto,
-            child: SizedBox(
-              height: 165, width: double.infinity,
-              child: photoPath.isNotEmpty && File(photoPath).existsSync()
-                  ? Image.file(File(photoPath), fit: BoxFit.cover)
-                  : Container(color: amPale, child: const Center(
-                      child: Icon(Icons.add_a_photo, size: 48, color: amColor))),
-            ),
-          ),
-          ListTile(
-            title: Text(carType.isEmpty ? 'أضف نوع السيارة' : carType,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 19)),
-            subtitle: Text(plate.isEmpty ? 'أضف رقم اللوحة' : plate),
-            trailing: IconButton(onPressed: editCar, icon: const Icon(Icons.edit, color: amColor)),
-          ),
-          TextButton.icon(onPressed: choosePhoto, icon: const Icon(Icons.photo_library),
-            label: const Text('اختيار صورة السيارة')),
-        ])),
+        
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(15), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
