@@ -1560,17 +1560,15 @@ if (v == 'guide') showUsageGuide();
              ), 
       body: NestedScrollView(
   headerSliverBuilder: (context, innerBoxIsScrolled) => [
-    SliverAppBar(
-      pinned: true,
-      automaticallyImplyLeading: false,
-      toolbarHeight: 0,
-      collapsedHeight: 88,
-      expandedHeight: 190,
-      elevation: 0,
-      backgroundColor: amColor,
-      flexibleSpace: LayoutBuilder(
-        builder: (context, constraints) {
-          return Stack(
+    SliverPersistentHeader(
+  pinned: true,
+  delegate: _CarHeaderDelegate(
+    builder: (context, progress) {
+      return Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox.expand(
+          child: Stack(
             fit: StackFit.expand,
             children: [
               GestureDetector(
@@ -1592,6 +1590,64 @@ if (v == 'guide') showUsageGuide();
                         ),
                       ),
               ),
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Color(0xDD000000),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 16,
+                left: 60,
+                bottom: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      carType.isEmpty ? 'أضف نوع السيارة' : carType,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17 - (2 * progress),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      plate.isEmpty ? 'أضف رقم اللوحة' : plate,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13 - progress,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 4,
+                bottom: 0,
+                child: IconButton(
+                  onPressed: editCar,
+                  icon: const Icon(
+                    Icons.edit,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  ),
+),
               Container(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
