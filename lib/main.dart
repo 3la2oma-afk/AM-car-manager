@@ -1477,13 +1477,19 @@ Future<void> exportExcel() async {
   onPointerDown: (_) => _showLogoPreview(),
   onPointerUp: (_) => _hideLogoPreview(),
   onPointerCancel: (_) => _hideLogoPreview(),
-  child: Image.asset(
-    logoAsset,
-    width: 40,
-    height: 40,
-    fit: BoxFit.contain,
-    errorBuilder: (_, __, ___) =>
-        const Icon(Icons.directions_car, size: 36),
+  child: ClipRRect(
+    borderRadius: BorderRadius.circular(8),
+    child: Transform.scale(
+      scale: 1.35,
+      child: Image.asset(
+        logoAsset,
+        width: 40,
+        height: 40,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) =>
+            const Icon(Icons.directions_car, size: 36),
+      ),
+    ),
   ),
 ),
           const Text('A.M', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
