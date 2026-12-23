@@ -32,10 +32,10 @@ jobs:
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
 
-      - name: Install dependencies
+            - name: Install dependencies
         run: flutter pub get
 
-       - name: Analyze Dart code
+      - name: Analyze Dart code
         run: flutter analyze lib
 
       - name: Run Flutter tests
