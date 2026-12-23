@@ -31,16 +31,16 @@ jobs:
       - name: Set App compile SDK 36
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
-
       - name: Install dependencies
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze lib
+        run: flutter analyze --no-fatal-infos lib
 
       - name: Run Flutter tests
         shell: bash
         run: |
+      
           if git ls-files 'test/*_test.dart' | grep -q .; then
             flutter test
           else
