@@ -1558,8 +1558,8 @@ if (v == 'guide') showUsageGuide();
           
          ],
              ), 
-      body: headerSliverBuilderNestedScrollView(
-  : (context, innerBoxIsScrolled) => [
+    body: NestedScrollView(
+  headerSliverBuilder: (context, innerBoxIsScrolled) => [  
     SliverPersistentHeader(
   pinned: true,
   delegate: _CarHeaderDelegate(
