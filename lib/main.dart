@@ -1278,7 +1278,7 @@ Future<void> exportExcel() async {
 
     if (action == 'save') {
       final savedUri = await FileSaver.instance.saveAs(
-        name: 'AM_Expenses',
+        name: generateFileName('AM_Expenses'),
         bytes: excelBytes,
         fileExtension: 'xlsx',
         mimeType: MimeType.microsoftExcel,
