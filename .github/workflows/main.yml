@@ -32,10 +32,20 @@ jobs:
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
 
-      
-
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        shell: bash
+        run: |
+          if git ls-files 'test/*_test.dart' | grep -q .; then
+            flutter test
+          else
+            echo "No tracked Dart tests found; skipping flutter test."
+          fi
 
       - name: Generate A.M app icons
         run: dart run flutter_launcher_icons
