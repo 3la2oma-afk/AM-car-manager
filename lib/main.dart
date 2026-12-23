@@ -1065,7 +1065,9 @@ Future<void> silenceOilAlert() async {
   Future<void> backup() async {
     try {
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/AM_Backup.json');
+      final file = File(
+  '${dir.path}/${generateFileName('AM_Backup', 'json')}',
+);
       await file.writeAsString(jsonEncode(await makeBackupData()), flush: true);
       await Share.shareXFiles([XFile(file.path)], text: 'نسخة احتياطية من A.M');
     } catch (e) {
@@ -1078,7 +1080,7 @@ Future<void> silenceOilAlert() async {
       final bytes = Uint8List.fromList(utf8.encode(jsonEncode(await makeBackupData())));
       final savedUri = await FilePicker.platform.saveFile(
         dialogTitle: 'حفظ النسخة الاحتياطية',
-        fileName: 'AM_Backup.json',
+        fileName: generateFileName('AM_Backup', 'json'),
         bytes: bytes,
       );
       if (savedUri == null) {
