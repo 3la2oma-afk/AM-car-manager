@@ -145,7 +145,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   SharedPreferences? prefs;
   bool loading = true;
   OverlayEntry? _logoPreviewEntry;
@@ -245,11 +245,12 @@ List<DateTime> comparisonMonths = [];
     return result;
   }
 
-    @override
-  void initState() {
-    super.initState();
-    loadData();
-  }
+  @override
+void initState() {
+  super.initState();
+  WidgetsBinding.instance.addObserver(this);
+  loadData();
+}  
 
   void _showLogoPreview() {
     if (_logoPreviewEntry != null) return;
@@ -291,7 +292,7 @@ List<DateTime> comparisonMonths = [];
       currentKm = prefs!.getInt('currentKm') ?? 0;
       nextOilKm = prefs!.getInt('nextOilKm') ?? 5000;
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
-      oilAlertMuted = prefs!.getBool('oilAlertMuted') ?? false;
+      oilAlertMuted = false;
 
       final raw = prefs!.getString('expenses');
       if (raw != null && raw.isNotEmpty) {
@@ -360,29 +361,43 @@ List<DateTime> comparisonMonths = [];
       
   
 
-  void _checkOilAlert() {
-    if (!mounted || loading || oilAlertMuted || _oilAlertPlayed) return;
-    final remaining = nextOilKm - currentKm;
-    if (remaining <= 500) {
-      _oilAlertPlayed = true;
-      unawaited(_playOilAlert());
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        message(remaining < 0
-            ? 'تنبيه: تجاوزت موعد تغيير الزيت'
-            : remaining == 0
-                ? 'حان موعد تغيير الزيت'
-                : 'اقترب موعد تغيير الزيت: المتبقي $remaining كم');
-      });
-    }
-  }
+void _checkOilAlert() {
+  if (!mounted || loading || _oilAlertPlayed) return;
 
-  Future<void> silenceOilAlert() async {
-    await _oilAudioPlayer.stop();
-    setState(() => oilAlertMuted = true);
-    await saveData();
-    message('تم إيقاف التنبيه الصوتي للتنبيهات القادمة');
+  final remaining = nextOilKm - currentKm;
+
+  if (remaining <= 500) {
+    _oilAlertPlayed = true;
+    unawaited(_playOilAlert());
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      message(remaining < 0
+          ? 'تنبيه: تجاوزت موعد تغيير الزيت'
+          : remaining == 0
+              ? 'حان موعد تغيير الزيت'
+              : 'اقترب موعد تغيير الزيت: المتبقي $remaining كم');
+    });
   }
+}  
+
+Future<void> silenceOilAlert() async {
+  try {
+    await _oilAudioPlayer.stop();
+    if (!mounted) return;
+
+    setState(() {
+      _oilAlertPlayed = true;
+      oilAlertMuted = false;
+    });
+
+    await saveData();
+    message('تم إيقاف صوت تنبيه الزيت الحالي');
+  } catch (_) {
+    message('تعذر إيقاف الصوت');
+  }
+}  
   
   Future<void> chooseOilAlertSound() async {
     try {
@@ -1555,15 +1570,13 @@ if (v == 'guide') showUsageGuide();
                   style: TextStyle(fontWeight: FontWeight.bold,
                     color: oilDue ? Colors.red : Colors.green.shade800),
                 ),
-                if (oilDue && !oilAlertMuted)
-                  TextButton.icon(onPressed: silenceOilAlert,
-                    icon: const Icon(Icons.volume_off), label: const Text('إيقاف التنبيه')),
-                if (oilAlertMuted)
-                  TextButton(onPressed: () async {
-                    setState(() { oilAlertMuted = false; _oilAlertPlayed = false; });
-                    await saveData();
-                    _checkOilAlert();
-                  }, child: const Text('إعادة تفعيل التنبيه')),
+                   if (oilDue)
+  TextButton.icon(
+    onPressed: silenceOilAlert,
+    icon: const Icon(Icons.volume_off),
+    label: const Text('إيقاف الصوت'),
+  ),
+ 
               ]),
             ),
           ],
@@ -1688,7 +1701,13 @@ if (v == 'guide') showUsageGuide();
       ),
     );
   }
-
+@override
+void dispose() {
+  WidgetsBinding.instance.removeObserver(this);
+  _hideLogoPreview();
+  unawaited(_oilAudioPlayer.dispose());
+  super.dispose();
+}
   Widget _odometerValue(String label, String value) => Column(children: [
     Text(label, style: const TextStyle(color: Colors.black54, fontSize: 12)),
     const SizedBox(height: 4),
