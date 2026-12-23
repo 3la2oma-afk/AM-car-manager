@@ -1787,8 +1787,9 @@ if (v == 'guide') showUsageGuide();
             ],
           ],
         ))),
-      ]),
-      bottomNavigationBar: BottomNavigationBar(
+            ]),
+    ),
+    bottomNavigationBar: BottomNavigationBar(
         currentIndex: 0,
         selectedItemColor: amColor,
         unselectedItemColor: Colors.grey,
