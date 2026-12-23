@@ -2152,6 +2152,28 @@ class _UnifiedRegisterPageState
 
     return '${months[d.month - 1]} ${d.year}';
   }
+   List<DateTime> get currentAvailableMonths {
+    final months = <String, DateTime>{};
+    final now = DateTime.now();
+
+    months['${now.year}-${now.month}'] =
+        DateTime(now.year, now.month);
+
+    for (final item in [
+      ...widget.expenses,
+      ...widget.maintenanceRecords,
+    ]) {
+      final date = DateTime.tryParse('${item['date'] ?? ''}');
+
+      if (date != null) {
+        months['${date.year}-${date.month}'] =
+            DateTime(date.year, date.month);
+      }
+    }
+
+    return months.values.toList()
+      ..sort((a, b) => b.compareTo(a));
+  } 
 
   bool sameMonth(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month;
@@ -2268,37 +2290,36 @@ class _UnifiedRegisterPageState
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              children: [
-                DropdownButtonFormField<DateTime>(
-                  value: widget.availableMonths.any(
-                    (m) => sameMonth(m, selectedMonth),
-                  )
-                      ? widget.availableMonths.firstWhere(
-                          (m) => sameMonth(m, selectedMonth),
-                        )
-                      : selectedMonth,
-                  decoration: const InputDecoration(
-                    labelText: 'الشهر',
-                    prefixIcon: Icon(Icons.calendar_month),
-                  ),
-                  items: widget.availableMonths
-                      .map((m) => DropdownMenuItem(
-                            value: m,
-                            child: Text(monthLabel(m)),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() {
-                        selectedMonth = v;
-                        selectAll = false;
-                      });
-                    }
-                  },
-                ),
+  DropdownButtonFormField<DateTime>(
+    value: currentAvailableMonths.any(
+  (m) => sameMonth(m, selectedMonth),
+)
+    ? currentAvailableMonths.firstWhere(
+        (m) => sameMonth(m, selectedMonth),
+      )
+    : selectedMonth,
+decoration: const InputDecoration(
+  labelText: 'الشهر',
+  prefixIcon: Icon(Icons.calendar_month),
+),
+items: currentAvailableMonths
+    .map((m) => DropdownMenuItem(
+          value: m,
+          child: Text(monthLabel(m)),
+        ))
+    .toList(),
+onChanged: (v) {
+  if (v != null) {
+    setState(() {
+      selectedMonth = v;
+      selectAll = false;
+    });
+  }
+},
+),
+    
+          
+         
 
                 const SizedBox(height: 9),
 
