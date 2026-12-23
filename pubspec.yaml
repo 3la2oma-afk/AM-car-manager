@@ -33,11 +33,12 @@ flutter:
   assets:
     - file_00000000d82481f4a99ea1e7ba3d8ad2.png
     - 1797993161921.jpg
+    - 1797995880145.png
+
 
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "1797993161921.jpg"
+  image_path: "1797995880145.png"
   adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "1797993161921.jpg"
-
+  adaptive_icon_foreground: "1797995880145.png"
