@@ -109,7 +109,7 @@ class _HomePageState extends State<HomePage> {
   SharedPreferences? prefs;
   bool loading = true;
   OverlayEntry? _logoPreviewEntry;
-  OverlayEntry? _logoPreviewEntry; 
+   
   String? loadError;
 
   String carType = '';
@@ -212,35 +212,6 @@ List<DateTime> comparisonMonths = [];
   }
 
   void _showLogoPreview() {
-    if (_logoPreviewEntry != null) return;
-
-    _logoPreviewEntry = OverlayEntry(
-      builder: (context) => Positioned.fill(
-        child: IgnorePointer(
-          child: Material(
-            color: Colors.black26,
-            child: Center(
-              child: Image.asset(
-                logoAsset,
-                width: 240,
-                height: 240,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    const Icon(Icons.directions_car, size: 120),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    Overlay.of(context).insert(_logoPreviewEntry!);
-  }
-
-  void _hideLogoPreview() {
-    _logoPreviewEntry?.remove();
-    _logoPreviewEntry = null;
-  }
     if (_logoPreviewEntry != null) return;
 
     _logoPreviewEntry = OverlayEntry(
