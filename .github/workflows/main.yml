@@ -24,9 +24,15 @@ jobs:
       - name: Generate Android
         run: flutter create --platforms=android .
 
+      - name: Set A.M App Name
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="A.M Car Manager"/' android/app/src/main/AndroidManifest.xml
+
       - name: Set App compile SDK 36
         run: |
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+
+      
 
       - name: Install dependencies
         run: flutter pub get
