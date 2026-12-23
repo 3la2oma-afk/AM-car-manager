@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const Color amColor = Color(0xFF1769AA);
 const Color amPale = Color(0xFFEAF2F9);
-const String logoAsset = 'file_00000000d82481f4a99ea1e7ba3d8ad2.png';
+const String logoAsset = '1797993161921.jpg';
 
 const List<String> expenseCategories = [
   'وقود السيارة',
