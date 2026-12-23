@@ -569,6 +569,8 @@ List<DateTime> comparisonMonths = [];
   Future<void> addExpense({int? editIndex}) async {
     final old = editIndex == null ? null : expenses[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
+    final liters = TextEditingController(text: old == null ? '' : '${old['liters'] ?? ''}');
+    final literPrice = TextEditingController(text: old == null ? '' : '${old['literPrice'] ?? ''}');
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
     final notes = TextEditingController(text: old == null ? '' : '${old['notes'] ?? ''}');
     final oldCategory = '${old?['category'] ?? ''}';
@@ -591,8 +593,56 @@ List<DateTime> comparisonMonths = [];
             onChanged: (v) { if (v != null) refresh(() => category = v); },
           ),
           const SizedBox(height: 12),
-          TextField(controller: amount, keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'المبلغ بالليرة السورية')),
+          if (category == 'وقود السيارة') ...[
+            TextField(
+              controller: liters,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'كمية الوقود (ليتر)'),
+              onChanged: (_) {
+                final l = double.tryParse(liters.text.trim().replaceAll(',', '.'));
+                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+                if (l != null && l > 0 && p != null && p > 0) {
+                  amount.text = (l * p).round().toString();
+                  refresh(() {});
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: literPrice,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'سعر الليتر بالليرة السورية'),
+              onChanged: (_) {
+                final l = double.tryParse(liters.text.trim().replaceAll(',', '.'));
+                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+                final a = double.tryParse(amount.text.trim().replaceAll(',', '.'));
+                if (l != null && l > 0 && p != null && p > 0) {
+                  amount.text = (l * p).round().toString();
+                } else if (a != null && a > 0 && p != null && p > 0) {
+                  liters.text = (a / p).toStringAsFixed(2);
+                }
+                refresh(() {});
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'إجمالي سعر الوقود بالليرة السورية'),
+              onChanged: (_) {
+                final a = double.tryParse(amount.text.trim().replaceAll(',', '.'));
+                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+                if (a != null && a > 0 && p != null && p > 0) {
+                  liters.text = (a / p).toStringAsFixed(2);
+                  refresh(() {});
+                }
+              },
+            ),
+            const SizedBox(height: 8),
+            const Text('يمكنك إدخال الليترات وسعر الليتر لحساب الإجمالي، أو إدخال الإجمالي وسعر الليتر لحساب الليترات.'),
+          ] else
+            TextField(controller: amount, keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'المبلغ بالليرة السورية')),
           const SizedBox(height: 12),
           TextField(controller: km, keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'قراءة العداد (اختياري)')),
@@ -611,8 +661,15 @@ List<DateTime> comparisonMonths = [];
             final value = int.tryParse(amount.text.trim());
             final kmText = km.text.trim();
             final kmValue = kmText.isEmpty ? null : int.tryParse(kmText);
+            final fuelLiters = double.tryParse(liters.text.trim().replaceAll(',', '.'));
+            final fuelPrice = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
             if (value == null || value <= 0 || (kmText.isNotEmpty && (kmValue == null || kmValue < 0))) {
               message('تحقق من المبلغ وقراءة العداد');
+              return;
+            }
+            if (category == 'وقود السيارة' &&
+                (fuelLiters == null || fuelLiters <= 0 || fuelPrice == null || fuelPrice <= 0)) {
+              message('أدخل كمية الوقود وسعر الليتر أو الإجمالي وسعر الليتر');
               return;
             }
            if (DateTime(date.year, date.month, date.day)
@@ -622,6 +679,10 @@ List<DateTime> comparisonMonths = [];
 } 
             Navigator.pop(ctx, {
               'category': category, 'amount': value, 'km': kmValue,
+              if (category == 'وقود السيارة') ...{
+                'liters': fuelLiters,
+                'literPrice': fuelPrice,
+              },
               'date': date.toIso8601String(), 'notes': notes.text.trim(),
             });
           }, child: Text(old == null ? 'إضافة' : 'حفظ التعديل')),
@@ -645,7 +706,7 @@ List<DateTime> comparisonMonths = [];
       _checkOilAlert();
       message(old == null ? 'تمت إضافة المصروف' : 'تم تعديل المصروف');
     }
-    amount.dispose(); km.dispose(); notes.dispose();
+    amount.dispose(); liters.dispose(); literPrice.dispose(); km.dispose(); notes.dispose();
   }
 
   Future<void> addMaintenance({int? editIndex}) async {
@@ -1019,7 +1080,8 @@ List<DateTime> comparisonMonths = [];
       final expenseSheet = book['المصاريف'];
       expenseSheet.appendRow([
         TextCellValue('التاريخ'), TextCellValue('الفئة'),
-        TextCellValue('المبلغ ل.س'), TextCellValue('قراءة العداد'),
+        TextCellValue('المبلغ ل.س'), TextCellValue('كمية الوقود ليتر'),
+        TextCellValue('سعر الليتر ل.س'), TextCellValue('قراءة العداد'),
         TextCellValue('الملاحظات'),
       ]);
       for (final e in expenses) {
@@ -1028,6 +1090,8 @@ List<DateTime> comparisonMonths = [];
           TextCellValue(d == null ? '' : dateFormat.format(d)),
           TextCellValue('${e['category'] ?? ''}'),
           TextCellValue('${e['amount'] ?? 0}'),
+          TextCellValue('${e['liters'] ?? ''}'),
+          TextCellValue('${e['literPrice'] ?? ''}'),
           TextCellValue('${e['km'] ?? ''}'),
           TextCellValue('${e['notes'] ?? ''}'),
         ]);
@@ -1683,6 +1747,17 @@ class _UnifiedRegisterPageState
       0,
       (s, r) => s + r.amount,
     );
+    final monthlyFuelRecords = widget.expenses.where((e) {
+      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      return d != null && sameMonth(d, selectedMonth) &&
+          '${e['category'] ?? ''}' == 'وقود السيارة';
+    }).toList();
+    final monthlyFuelLiters = monthlyFuelRecords.fold<double>(
+      0, (total, e) => total + ((e['liters'] as num?)?.toDouble() ?? 0),
+    );
+    final monthlyFuelAmount = monthlyFuelRecords.fold<int>(
+      0, (total, e) => total + ((e['amount'] as num?)?.toInt() ?? 0),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -1845,6 +1920,26 @@ class _UnifiedRegisterPageState
                   ),
                 ),
 
+                if (selectedType != 'صيانة' &&
+                    (selectedGroup == 'الكل' || selectedGroup == 'وقود السيارة') &&
+                    monthlyFuelRecords.isNotEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('ملخص الوقود - ${monthLabel(selectedMonth)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: amColor)),
+                          const SizedBox(height: 6),
+                          Text('إجمالي الليترات: ${monthlyFuelLiters.toStringAsFixed(2)} ليتر'),
+                          Text('إجمالي المدفوع: ${widget.money.format(monthlyFuelAmount)} ل.س'),
+                          Text('عدد مرات التعبئة: ${monthlyFuelRecords.length}'),
+                        ],
+                      ),
+                    ),
+                  ),
+
                 if ((selectedType == 'مصروف' ||
                         selectedType == 'صيانة') &&
                     selectedGroup != 'الكل') ...[
@@ -1935,6 +2030,7 @@ class _UnifiedRegisterPageState
                             '${r.maintenance ? 'صيانة' : 'مصروف'}'
                             ' • ${widget.dateFormat.format(r.date)}'
                             ' • العداد: ${r.data['km'] ?? '-'} كم'
+                            '${!r.maintenance && r.title == 'وقود السيارة' && r.data['liters'] != null ? '\nالكمية: ${((r.data['liters'] as num).toDouble()).toStringAsFixed(2)} ليتر • سعر الليتر: ${widget.money.format((r.data['literPrice'] as num?)?.toDouble() ?? 0)} ل.س' : ''}'
                             '${r.notes.isEmpty ? '' : '\n${r.notes}'}',
                           ),
                           isThreeLine: true,
