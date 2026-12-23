@@ -1399,9 +1399,6 @@ Future<void> restore() async {
   }
 }
 
-    }
-  }
-
 Future<void> exportExcel() async {
   try {
     final book = Excel.createExcel();
