@@ -1590,18 +1590,20 @@ if (v == 'guide') showUsageGuide();
                         ),
                       ),
               ),
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Color(0xDD000000),
-                    ],
-                  ),
-                ),
-              ),
+              IgnorePointer(
+  child: Container(
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.transparent,
+          Color(0xDD000000),
+        ],
+      ),
+    ),
+  ),
+),
               Positioned(
                 right: 16,
                 left: 60,
