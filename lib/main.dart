@@ -108,6 +108,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   SharedPreferences? prefs;
   bool loading = true;
+  bool logoPressed = false; 
   String? loadError;
 
   String carType = '';
@@ -1385,8 +1386,24 @@ Future<void> exportExcel() async {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-          Image.asset(logoAsset, width: 40, height: 40, fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(Icons.directions_car, size: 36)),
+         GestureDetector(
+  behavior: HitTestBehavior.opaque,
+  onTapDown: (_) => setState(() => logoPressed = true),
+  onTapUp: (_) => setState(() => logoPressed = false),
+  onTapCancel: () => setState(() => logoPressed = false),
+  child: AnimatedScale(
+    scale: logoPressed ? 1.6 : 1.0,
+    duration: const Duration(milliseconds: 180),
+    child: Image.asset(
+      logoAsset,
+      width: 40,
+      height: 40,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) =>
+          const Icon(Icons.directions_car, size: 36),
+    ),
+  ),
+), 
           const SizedBox(width: 8),
           const Text('A.M', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
         ]),
