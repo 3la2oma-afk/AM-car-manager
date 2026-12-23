@@ -1853,9 +1853,9 @@ void dispose() {
 }
 
 class _CarHeaderDelegate extends SliverPersistentHeaderDelegate {
-  final Widget child;
+  final Widget Function(BuildContext, double) builder;
 
-  _CarHeaderDelegate({required this.child});
+  _CarHeaderDelegate({required this.builder});
 
   @override
   double get minExtent => 88;
@@ -1869,14 +1869,21 @@ class _CarHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return child;
+    final progress =
+        (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
+
+    return builder(context, progress);
   }
 
   @override
   bool shouldRebuild(covariant _CarHeaderDelegate oldDelegate) {
-    return oldDelegate.child != child;
+    return oldDelegate.builder != builder;
   }
 }
+   
+
+  
+      
 class UnifiedRegisterPage extends StatefulWidget {
   final List<Map<String, dynamic>> expenses;
   final List<Map<String, dynamic>> maintenanceRecords;
