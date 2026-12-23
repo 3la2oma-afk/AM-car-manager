@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:excel/excel.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -1072,74 +1073,121 @@ List<DateTime> comparisonMonths = [];
     }
   }
 
-  Future<void> exportExcel() async {
-    try {
-      final book = Excel.createExcel();
-      final expenseSheet = book['المصاريف'];
+Future<void> exportExcel() async {
+  try {
+    final book = Excel.createExcel();
+
+    final expenseSheet = book['المصاريف'];
+    expenseSheet.appendRow([
+      TextCellValue('التاريخ'),
+      TextCellValue('الفئة'),
+      TextCellValue('المبلغ ل.س'),
+      TextCellValue('كمية الوقود ليتر'),
+      TextCellValue('سعر الليتر ل.س'),
+      TextCellValue('قراءة العداد'),
+      TextCellValue('الملاحظات'),
+    ]);
+
+    for (final e in expenses) {
+      final d = DateTime.tryParse('${e['date'] ?? ''}');
       expenseSheet.appendRow([
-        TextCellValue('التاريخ'), TextCellValue('الفئة'),
-        TextCellValue('المبلغ ل.س'), TextCellValue('كمية الوقود ليتر'),
-        TextCellValue('سعر الليتر ل.س'), TextCellValue('قراءة العداد'),
-        TextCellValue('الملاحظات'),
+        TextCellValue(d == null ? '' : dateFormat.format(d)),
+        TextCellValue('${e['category'] ?? ''}'),
+        TextCellValue('${e['amount'] ?? 0}'),
+        TextCellValue('${e['liters'] ?? ''}'),
+        TextCellValue('${e['literPrice'] ?? ''}'),
+        TextCellValue('${e['km'] ?? ''}'),
+        TextCellValue('${e['notes'] ?? ''}'),
       ]);
-      for (final e in expenses) {
-        final d = DateTime.tryParse('${e['date'] ?? ''}');
-        expenseSheet.appendRow([
-          TextCellValue(d == null ? '' : dateFormat.format(d)),
-          TextCellValue('${e['category'] ?? ''}'),
-          TextCellValue('${e['amount'] ?? 0}'),
-          TextCellValue('${e['liters'] ?? ''}'),
-          TextCellValue('${e['literPrice'] ?? ''}'),
-          TextCellValue('${e['km'] ?? ''}'),
-          TextCellValue('${e['notes'] ?? ''}'),
-        ]);
-      }
-      final maintenanceSheet = book['الصيانة'];
-      maintenanceSheet.appendRow([
-        TextCellValue('التاريخ'), TextCellValue('نوع الصيانة'),
-        TextCellValue('التكلفة ل.س'), TextCellValue('قراءة العداد'),
-        TextCellValue('الملاحظات'),
-      ]);
-      for (final e in maintenanceRecords) {
-        final d = DateTime.tryParse('${e['date'] ?? ''}');
-        maintenanceSheet.appendRow([
-          TextCellValue(d == null ? '' : dateFormat.format(d)),
-          TextCellValue('${e['type'] ?? ''}'),
-          TextCellValue('${e['amount'] ?? 0}'),
-          TextCellValue('${e['km'] ?? ''}'),
-          TextCellValue('${e['notes'] ?? ''}'),
-        ]);
-      }
-      final bytes = book.encode();
-      if (bytes == null) throw Exception('تعذر إنشاء ملف Excel');
-      if (!mounted) return;
-      final action = await showModalBottomSheet<String>(
-        context: context,
-        builder: (ctx) => SafeArea(child: Wrap(children: [
-          const ListTile(title: Text('تصدير تقرير Excel')),
-          ListTile(leading: const Icon(Icons.save_alt), title: const Text('حفظ الملف على الجهاز'),
-            onTap: () => Navigator.pop(ctx, 'save')),
-          ListTile(leading: const Icon(Icons.share), title: const Text('مشاركة الملف'),
-            onTap: () => Navigator.pop(ctx, 'share')),
-        ])),
-      );
-      if (action == 'save') {
-     final savedUri = await FilePicker.platform.saveFile(   
-          dialogTitle: 'حفظ تقرير Excel',
-          fileName: 'AM_Expenses.xlsx',
-          bytes: Uint8List.fromList(bytes),
-        );
-        message(savedUri != null ? 'تم حفظ تقرير Excel على الجهاز' : 'تم إلغاء حفظ تقرير Excel');
-      } else if (action == 'share') {
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}/AM_Expenses.xlsx');
-        await file.writeAsBytes(bytes, flush: true);
-        await Share.shareXFiles([XFile(file.path)], text: 'تقرير المصاريف والصيانة من A.M');
-      }
-    } catch (e) {
-      message('فشل تصدير Excel: $e');
     }
+
+    final maintenanceSheet = book['الصيانة'];
+    maintenanceSheet.appendRow([
+      TextCellValue('التاريخ'),
+      TextCellValue('نوع الصيانة'),
+      TextCellValue('التكلفة ل.س'),
+      TextCellValue('قراءة العداد'),
+      TextCellValue('الملاحظات'),
+    ]);
+
+    for (final e in maintenanceRecords) {
+      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      maintenanceSheet.appendRow([
+        TextCellValue(d == null ? '' : dateFormat.format(d)),
+        TextCellValue('${e['type'] ?? ''}'),
+        TextCellValue('${e['amount'] ?? 0}'),
+        TextCellValue('${e['km'] ?? ''}'),
+        TextCellValue('${e['notes'] ?? ''}'),
+      ]);
+    }
+
+    final encoded = book.encode();
+
+    if (encoded == null || encoded.length < 4) {
+      throw Exception('تعذر إنشاء ملف Excel صالح');
+    }
+
+    final excelBytes = Uint8List.fromList(encoded);
+
+    if (excelBytes[0] != 0x50 || excelBytes[1] != 0x4B) {
+      throw const FormatException('صيغة ملف Excel الناتج غير صحيحة');
+    }
+
+    if (!mounted) return;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Wrap(
+          children: [
+            const ListTile(
+              title: Text('تصدير تقرير Excel'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.save_alt),
+              title: const Text('حفظ الملف على الجهاز'),
+              onTap: () => Navigator.pop(ctx, 'save'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('مشاركة الملف'),
+              onTap: () => Navigator.pop(ctx, 'share'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (action == 'save') {
+      final savedUri = await FileSaver.instance.saveAs(
+        name: 'AM_Expenses',
+        bytes: excelBytes,
+        fileExtension: 'xlsx',
+        mimeType: MimeType.microsoftExcel,
+      );
+
+      if (savedUri == null || savedUri.isEmpty) {
+        message('تم إلغاء حفظ تقرير Excel');
+      } else {
+        message('تم حفظ تقرير Excel بنجاح');
+      }
+    } else if (action == 'share') {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/AM_Expenses.xlsx');
+
+      await file.writeAsBytes(excelBytes, flush: true);
+
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'تقرير المصاريف والصيانة من A.M',
+      );
+    }
+  } catch (e) {
+    message('فشل تصدير Excel: $e');
   }
+}
+
+
 
   Widget _summaryCard(String title, String value, IconData icon, {Color color = amColor}) {
     return Expanded(child: Card(child: Padding(
