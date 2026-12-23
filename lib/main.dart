@@ -1138,9 +1138,11 @@ Future<void> restore() async {
     }
 
     if (data['expenses'] is! List ||
-        data['maintenanceRecords'] is! List) {
-      throw const FormatException('النسخة ناقصة أو تالفة');
-    }
+    (version >= 2 && data['maintenanceRecords'] is! List) ||
+    (data['maintenanceRecords'] != null &&
+        data['maintenanceRecords'] is! List)) {
+  throw const FormatException('النسخة ناقصة أو تالفة');
+}
 
     if ((data['carType'] != null && data['carType'] is! String) ||
         (data['plate'] != null && data['plate'] is! String) ||
@@ -1213,7 +1215,7 @@ Future<void> restore() async {
 
     final restoredMaintenance = <Map<String, dynamic>>[];
 
-    for (final item in data['maintenanceRecords'] as List) {
+    for (final item in (data['maintenanceRecords'] as List? ?? [])) {
       if (item is! Map) {
         throw const FormatException('يوجد سجل صيانة غير صالح');
       }
