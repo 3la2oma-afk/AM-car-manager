@@ -1101,93 +1101,302 @@ Future<void> silenceOilAlert() async {
       ? baseName
       : '$baseName.$extension';
 }
-  Future<void> restore() async {
-    try {
-       final picked = await FilePicker.platform.pickFiles(
-  withData: true,
-);  
+  
+Future<void> restore() async {
+  String? createdPhotoPath;
+  bool rollbackFailed = false;
 
-      if (picked == null || picked.files.isEmpty) return;
+  try {
+    final picked = await FilePicker.platform.pickFiles(
+      withData: true,
+    );
 
-      final file = picked.files.single;
-      final fileBytes = file.bytes;
+    if (picked == null || picked.files.isEmpty) return;
 
-      if (fileBytes == null) {
-        throw const FormatException('تعذر قراءة ملف النسخة الاحتياطية');
+    final fileBytes = picked.files.single.bytes;
+    if (fileBytes == null || fileBytes.isEmpty) {
+      throw const FormatException('تعذر قراءة ملف النسخة الاحتياطية');
+    }
+
+    final decoded = jsonDecode(utf8.decode(fileBytes));
+    if (decoded is! Map) {
+      throw const FormatException('بنية النسخة غير صحيحة');
+    }
+
+    final data = Map<String, dynamic>.from(decoded);
+
+    final versionValue = data['schemaVersion'];
+    final version = versionValue == null
+        ? 1
+        : versionValue is num &&
+                versionValue == versionValue.toInt()
+            ? versionValue.toInt()
+            : -1;
+
+    if (version < 1 || version > 2) {
+      throw const FormatException('إصدار النسخة غير مدعوم');
+    }
+
+    if (data['expenses'] is! List ||
+        data['maintenanceRecords'] is! List) {
+      throw const FormatException('النسخة ناقصة أو تالفة');
+    }
+
+    if ((data['carType'] != null && data['carType'] is! String) ||
+        (data['plate'] != null && data['plate'] is! String) ||
+        (data['photoPath'] != null && data['photoPath'] is! String) ||
+        (data['photoBase64'] != null && data['photoBase64'] is! String) ||
+        (data['oilAlertMuted'] != null &&
+            data['oilAlertMuted'] is! bool)) {
+      throw const FormatException('بيانات السيارة غير صالحة');
+    }
+
+    final currentValue = data['currentKm'];
+    final nextValue = data['nextOilKm'];
+
+    if ((currentValue != null && currentValue is! num) ||
+        (nextValue != null && nextValue is! num)) {
+      throw const FormatException('قراءات العداد غير صالحة');
+    }
+
+    final restoredCurrentKm =
+        currentValue == null ? 0 : (currentValue as num).toInt();
+    final restoredNextOilKm =
+        nextValue == null ? 5000 : (nextValue as num).toInt();
+
+    if (restoredCurrentKm < 0 || restoredNextOilKm < 0) {
+      throw const FormatException('قراءات العداد لا يمكن أن تكون سالبة');
+    }
+
+    final restoredExpenses = <Map<String, dynamic>>[];
+
+    for (final item in data['expenses'] as List) {
+      if (item is! Map) {
+        throw const FormatException('يوجد سجل مصروف غير صالح');
       }
 
-      final jsonText = utf8.decode(fileBytes);
-      final decoded = jsonDecode(jsonText);
-      if (decoded is! Map) throw const FormatException('بنية النسخة غير صحيحة');
-      final data = Map<String, dynamic>.from(decoded);
-      final version = (data['schemaVersion'] as num?)?.toInt() ?? 1;
-      if (version < 1 || version > 2) {
-        throw const FormatException('إصدار النسخة غير مدعوم');
-      }
-      if (data['expenses'] is! List || data['maintenanceRecords'] is! List) {
-        throw const FormatException('النسخة ناقصة أو تالفة: قوائم السجلات غير موجودة');
-      }
-      final restoredExpenses = (data['expenses'] as List)
-          .map((e) {
-            if (e is! Map) throw const FormatException('يوجد سجل مصروف غير صالح');
-            return Map<String, dynamic>.from(e);
-          }).toList();
-      final restoredMaintenance = (data['maintenanceRecords'] as List)
-          .map((e) {
-            if (e is! Map) throw const FormatException('يوجد سجل صيانة غير صالح');
-            return Map<String, dynamic>.from(e);
-          }).toList();
-      final restoredCurrentKm = (data['currentKm'] as num?)?.toInt();
-      final restoredNextOilKm = (data['nextOilKm'] as num?)?.toInt();
-      if ((restoredCurrentKm ?? 0) < 0 || (restoredNextOilKm ?? 0) < 0) {
-        throw const FormatException('قراءات العداد في النسخة غير صالحة');
+      final record = Map<String, dynamic>.from(item);
+      final category = record['category'];
+      final date = record['date'];
+      final amount = record['amount'];
+      final km = record['km'];
+      final notes = record['notes'];
+
+      if (category is! String ||
+          category.trim().isEmpty ||
+          date is! String ||
+          DateTime.tryParse(date) == null ||
+          amount is! num ||
+          amount < 0 ||
+          (km != null && (km is! num || km < 0)) ||
+          (notes != null && notes is! String)) {
+        throw const FormatException('بيانات أحد المصروفات غير صالحة');
       }
 
-      if (!mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('تأكيد استعادة النسخة'),
-          content: const Text(
-            'ستستبدل الاستعادة بيانات السيارة والمصاريف والصيانة الحالية بالبيانات الموجودة في النسخة الاحتياطية.\n\nهل تريد المتابعة؟'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('استعادة')),
-          ],
-        ),
+      for (final key in ['liters', 'literPrice']) {
+        final value = record[key];
+        if (value != null && (value is! num || value < 0)) {
+          throw const FormatException('بيانات الوقود غير صالحة');
+        }
+      }
+
+      if (category == 'وقود السيارة' &&
+          (record['liters'] is! num ||
+              (record['liters'] as num) <= 0 ||
+              record['literPrice'] is! num ||
+              (record['literPrice'] as num) <= 0)) {
+        throw const FormatException('بيانات تعبئة الوقود ناقصة');
+      }
+
+      restoredExpenses.add(record);
+    }
+
+    final restoredMaintenance = <Map<String, dynamic>>[];
+
+    for (final item in data['maintenanceRecords'] as List) {
+      if (item is! Map) {
+        throw const FormatException('يوجد سجل صيانة غير صالح');
+      }
+
+      final record = Map<String, dynamic>.from(item);
+      final type = record['type'];
+      final date = record['date'];
+      final amount = record['amount'];
+      final km = record['km'];
+      final notes = record['notes'];
+
+      if (type is! String ||
+          type.trim().isEmpty ||
+          date is! String ||
+          DateTime.tryParse(date) == null ||
+          amount is! num ||
+          amount < 0 ||
+          (km != null && (km is! num || km < 0)) ||
+          (notes != null && notes is! String)) {
+        throw const FormatException('بيانات أحد سجلات الصيانة غير صالحة');
+      }
+
+      restoredMaintenance.add(record);
+    }
+
+    Uint8List? restoredPhotoBytes;
+    final encodedPhoto = data['photoBase64'];
+
+    if (encodedPhoto is String && encodedPhoto.isNotEmpty) {
+      restoredPhotoBytes = Uint8List.fromList(
+        base64Decode(encodedPhoto),
       );
-      if (confirmed != true || !mounted) return;
 
-      String restoredPhotoPath = '${data['photoPath'] ?? ''}';
-      final encodedPhoto = data['photoBase64'];
-      if (encodedPhoto is String && encodedPhoto.isNotEmpty) {
-        final imageBytes = base64Decode(encodedPhoto);
-        final dir = await getApplicationDocumentsDirectory();
-        final restoredPhoto = File('${dir.path}/am_car_photo_restored_${DateTime.now().millisecondsSinceEpoch}.jpg');
-        await restoredPhoto.writeAsBytes(imageBytes, flush: true);
-        restoredPhotoPath = restoredPhoto.path;
-      } else if (restoredPhotoPath.isNotEmpty && !await File(restoredPhotoPath).exists()) {
-        restoredPhotoPath = '';
+      if (restoredPhotoBytes.isEmpty) {
+        throw const FormatException('صورة السيارة في النسخة غير صالحة');
+      }
+    }
+
+    if (!mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد استعادة النسخة'),
+        content: const Text(
+          'ستستبدل الاستعادة بيانات السيارة والمصاريف والصيانة الحالية بالبيانات الموجودة في النسخة الاحتياطية.\n\nهل تريد المتابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استعادة'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    String restoredPhotoPath = data['photoPath'] as String? ?? '';
+
+    if (restoredPhotoBytes != null) {
+      final dir = await getApplicationDocumentsDirectory();
+      final restoredPhoto = File(
+        '${dir.path}/am_car_photo_restored_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
+
+      await restoredPhoto.writeAsBytes(
+        restoredPhotoBytes,
+        flush: true,
+      );
+
+      createdPhotoPath = restoredPhoto.path;
+      restoredPhotoPath = restoredPhoto.path;
+    } else if (restoredPhotoPath.isNotEmpty &&
+        !await File(restoredPhotoPath).exists()) {
+      restoredPhotoPath = '';
+    }
+
+    prefs ??= await SharedPreferences.getInstance();
+    final store = prefs!;
+
+    final oldCarType = carType;
+    final oldPlate = plate;
+    final oldPhotoPath = photoPath;
+    final oldCurrentKm = currentKm;
+    final oldNextOilKm = nextOilKm;
+    final oldOilAlertMuted = oilAlertMuted;
+    final oldExpenses = jsonEncode(expenses);
+    final oldMaintenance = jsonEncode(maintenanceRecords);
+
+    try {
+      if (!await store.setString(
+          'carType', data['carType'] as String? ?? '')) {
+        throw StateError('فشل حفظ نوع السيارة');
       }
 
-      setState(() {
-        carType = '${data['carType'] ?? ''}';
-        plate = '${data['plate'] ?? ''}';
-        photoPath = restoredPhotoPath;
-        currentKm = restoredCurrentKm ?? 0;
-        nextOilKm = restoredNextOilKm ?? 5000;
-        oilAlertMuted = data['oilAlertMuted'] as bool? ?? false;
-        expenses = restoredExpenses;
-        maintenanceRecords = restoredMaintenance;
-        final now = DateTime.now();
-        selectedMonth = DateTime(now.year, now.month);
-        _oilAlertPlayed = false;
-      });
-      await saveData();
-      _checkOilAlert();
-      message('تمت الاستعادة بنجاح');
-    } catch (e) {
-      message('تعذرت استعادة النسخة، ولم يتم تغيير بياناتك: $e');
+      if (!await store.setString(
+          'plate', data['plate'] as String? ?? '')) {
+        throw StateError('فشل حفظ رقم اللوحة');
+      }
+
+      if (!await store.setString('photoPath', restoredPhotoPath) ||
+          !await store.setInt('currentKm', restoredCurrentKm) ||
+          !await store.setInt('nextOilKm', restoredNextOilKm) ||
+          !await store.setBool(
+            'oilAlertMuted',
+            data['oilAlertMuted'] as bool? ?? false,
+          ) ||
+          !await store.setString(
+            'expenses',
+            jsonEncode(restoredExpenses),
+          ) ||
+          !await store.setString(
+            'maintenanceRecords',
+            jsonEncode(restoredMaintenance),
+          )) {
+        throw StateError('تعذر حفظ جميع بيانات النسخة');
+      }
+    } catch (saveError) {
+      try {
+        final results = await Future.wait<bool>([
+          store.setString('carType', oldCarType),
+          store.setString('plate', oldPlate),
+          store.setString('photoPath', oldPhotoPath),
+          store.setInt('currentKm', oldCurrentKm),
+          store.setInt('nextOilKm', oldNextOilKm),
+          store.setBool('oilAlertMuted', oldOilAlertMuted),
+          store.setString('expenses', oldExpenses),
+          store.setString('maintenanceRecords', oldMaintenance),
+        ]);
+
+        if (results.any((result) => !result)) {
+          rollbackFailed = true;
+        }
+      } catch (_) {
+        rollbackFailed = true;
+      }
+
+      throw StateError('فشل حفظ النسخة: $saveError');
+    }
+
+    setState(() {
+      carType = data['carType'] as String? ?? '';
+      plate = data['plate'] as String? ?? '';
+      photoPath = restoredPhotoPath;
+      currentKm = restoredCurrentKm;
+      nextOilKm = restoredNextOilKm;
+      oilAlertMuted = data['oilAlertMuted'] as bool? ?? false;
+      expenses = restoredExpenses;
+      maintenanceRecords = restoredMaintenance;
+
+      final now = DateTime.now();
+      selectedMonth = DateTime(now.year, now.month);
+      _oilAlertPlayed = false;
+    });
+
+    createdPhotoPath = null;
+    _checkOilAlert();
+    message('تمت الاستعادة بنجاح');
+  } catch (e) {
+    if (createdPhotoPath != null) {
+      try {
+        final photo = File(createdPhotoPath);
+        if (await photo.exists()) {
+          await photo.delete();
+        }
+      } catch (_) {}
+    }
+
+    if (rollbackFailed) {
+      message(
+        'تعذرت الاستعادة ولم يكتمل التراجع عن بعض عمليات الحفظ. احتفظ بنسختك الاحتياطية ولا تغلق التطبيق.',
+      );
+    } else {
+      message('تعذرت استعادة النسخة، وتم الحفاظ على البيانات الحالية: $e');
+    }
+  }
+}
+
     }
   }
 
