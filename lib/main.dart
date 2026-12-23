@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const Color amColor = Color(0xFF1769AA);
 const Color amPale = Color(0xFFEAF2F9);
-const String logoAsset = '1797993161921.jpg';
+const String logoAsset = '1797995880145.png';
 
 const List<String> expenseCategories = [
   'وقود السيارة',
@@ -108,7 +108,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   SharedPreferences? prefs;
   bool loading = true;
-  bool logoPressed = false; 
+  OverlayEntry? _logoPreviewEntry;
+  OverlayEntry? _logoPreviewEntry; 
   String? loadError;
 
   String carType = '';
@@ -204,16 +205,70 @@ List<DateTime> comparisonMonths = [];
     return result;
   }
 
-  @override
+    @override
   void initState() {
     super.initState();
     loadData();
   }
 
-  @override
-  void dispose() {
-    _oilAudioPlayer.dispose();
-    super.dispose();
+  void _showLogoPreview() {
+    if (_logoPreviewEntry != null) return;
+
+    _logoPreviewEntry = OverlayEntry(
+      builder: (context) => Positioned.fill(
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.black26,
+            child: Center(
+              child: Image.asset(
+                logoAsset,
+                width: 240,
+                height: 240,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.directions_car, size: 120),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_logoPreviewEntry!);
+  }
+
+  void _hideLogoPreview() {
+    _logoPreviewEntry?.remove();
+    _logoPreviewEntry = null;
+  }
+    if (_logoPreviewEntry != null) return;
+
+    _logoPreviewEntry = OverlayEntry(
+      builder: (context) => Positioned.fill(
+        child: IgnorePointer(
+          child: Material(
+            color: Colors.black26,
+            child: Center(
+              child: Image.asset(
+                logoAsset,
+                width: 240,
+                height: 240,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.directions_car, size: 120),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_logoPreviewEntry!);
+  }
+
+  void _hideLogoPreview() {
+    _logoPreviewEntry?.remove();
+    _logoPreviewEntry = null;
   }
 
   Future<void> loadData() async {
@@ -1386,25 +1441,19 @@ Future<void> exportExcel() async {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-         GestureDetector(
-  behavior: HitTestBehavior.opaque,
-  onTapDown: (_) => setState(() => logoPressed = true),
-  onTapUp: (_) => setState(() => logoPressed = false),
-  onTapCancel: () => setState(() => logoPressed = false),
-  child: AnimatedScale(
-    scale: logoPressed ? 1.6 : 1.0,
-    duration: const Duration(milliseconds: 180),
-    child: Image.asset(
-      logoAsset,
-      width: 40,
-      height: 40,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) =>
-          const Icon(Icons.directions_car, size: 36),
-    ),
+         Listener(
+  onPointerDown: (_) => _showLogoPreview(),
+  onPointerUp: (_) => _hideLogoPreview(),
+  onPointerCancel: (_) => _hideLogoPreview(),
+  child: Image.asset(
+    logoAsset,
+    width: 40,
+    height: 40,
+    fit: BoxFit.contain,
+    errorBuilder: (_, __, ___) =>
+        const Icon(Icons.directions_car, size: 36),
   ),
-), 
-          const SizedBox(width: 8),
+),
           const Text('A.M', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
         ]),
         actions: [
