@@ -699,7 +699,7 @@ String generateFileName(String prefix, String extension) {
 
       final savedPath = await FilePicker.platform.saveFile(
         dialogTitle: 'حفظ النسخة الاحتياطية',
-        fileName: 'AM_Backup.json',
+        fileName: generateFileName('AM_Backup', 'json'),
         type: FileType.custom,
         allowedExtensions: ['json'],
         bytes: bytes,
