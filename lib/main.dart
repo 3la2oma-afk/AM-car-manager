@@ -650,7 +650,11 @@ class _HomePageState extends State<HomePage> {
 
     return result;
   }
-
+String generateFileName(String prefix, String extension) {
+  final now = DateTime.now();
+  final timestamp = DateFormat('yyyy-MM-dd_HH-mm-ss').format(now);
+  return '${prefix}_$timestamp.$extension';
+}
   Map<String, dynamic> makeBackupData() {
     return {
       'carType': carType,
@@ -667,7 +671,9 @@ class _HomePageState extends State<HomePage> {
       final data = makeBackupData();
 
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/AM_Backup.json');
+      final file = File(
+  '${dir.path}/${generateFileName('AM_Backup', 'json')}',
+);
 
       await file.writeAsString(
         jsonEncode(data),
