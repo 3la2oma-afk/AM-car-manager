@@ -781,7 +781,10 @@ Future<void> silenceOilAlert() async {
         } else if (editIndex >= 0 && editIndex < expenses.length) {
           expenses[editIndex] = result;
         }
-        if (enteredKm != null && enteredKm > currentKm) currentKm = enteredKm;
+        if (enteredKm != null && enteredKm > currentKm) {
+  currentKm = enteredKm;
+  _oilAlertPlayed = false;
+}
         final d = DateTime.parse(result['date'] as String);
         selectedMonth = DateTime(d.year, d.month);
       });
