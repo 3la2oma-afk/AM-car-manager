@@ -1558,7 +1558,100 @@ if (v == 'guide') showUsageGuide();
           
          ],
              ), 
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
+      body: NestedScrollView(
+  headerSliverBuilder: (context, innerBoxIsScrolled) => [
+    SliverAppBar(
+      pinned: true,
+      automaticallyImplyLeading: false,
+      toolbarHeight: 0,
+      collapsedHeight: 88,
+      expandedHeight: 190,
+      elevation: 0,
+      backgroundColor: amColor,
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                onTap: choosePhoto,
+                child: photoPath.isNotEmpty &&
+                        File(photoPath).existsSync()
+                    ? Image.file(
+                        File(photoPath),
+                        fit: BoxFit.cover,
+                      )
+                    : Container(
+                        color: amPale,
+                        child: const Center(
+                          child: Icon(
+                            Icons.add_a_photo,
+                            size: 42,
+                            color: amColor,
+                          ),
+                        ),
+                      ),
+              ),
+              Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Color(0xDD000000),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 16,
+                left: 60,
+                bottom: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      carType.isEmpty ? 'أضف نوع السيارة' : carType,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      plate.isEmpty ? 'أضف رقم اللوحة' : plate,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 6,
+                bottom: 5,
+                child: IconButton(
+                  onPressed: editCar,
+                  icon: const Icon(
+                    Icons.edit,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  ],
+  body: ListView(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+    children: [
         if (loadError != null)
           Card(child: Padding(padding: const EdgeInsets.all(10),
             child: Text(loadError!, style: const TextStyle(color: Colors.red)))),
