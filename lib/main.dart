@@ -2596,9 +2596,13 @@ onChanged: (v) {
                                       }
                                     }
 
-                                    if (mounted) {
-                                      setState(() {});
-                                    }
+                                     if (mounted) {
+                                     final months = currentAvailableMonths;
+                                     if (!months.any((m) => sameMonth(m, selectedMonth))) {
+                                      selectedMonth = months.first;
+  }
+  setState(() {});
+}
                                   },
                                   itemBuilder: (_) => const [
                                     PopupMenuItem(
