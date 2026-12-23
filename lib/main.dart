@@ -984,11 +984,9 @@ List<DateTime> comparisonMonths = [];
 
   Future<void> restore() async {
     try {
-         final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: true,
-      );
+       final picked = await FilePicker.platform.pickFiles(
+  withData: true,
+);  
 
       if (picked == null || picked.files.isEmpty) return;
 
