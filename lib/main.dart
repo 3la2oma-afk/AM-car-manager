@@ -72,12 +72,52 @@ class AMApp extends StatelessWidget {
       ),
       home: const Directionality(
         textDirection: TextDirection.rtl,
-        child: HomePage(),
+      child: SplashPage(),  
       ),
     );
   }
 }
+class SplashPage extends StatefulWidget {
+  const SplashPage({super.key});
 
+  @override
+  State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage> {
+  @override
+  void initState() {
+    super.initState();
+
+    Future.delayed(const Duration(seconds: 4), () {
+      if (!mounted) return;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const Directionality(
+            textDirection: TextDirection.rtl,
+            child: HomePage(),
+          ),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Image.asset(
+          logoAsset,
+          width: 250,
+          height: 250,
+          fit: BoxFit.contain,
+        ),
+      ),
+    );
+  }
+}
 class _Record {
   final bool maintenance;
   final int index;
