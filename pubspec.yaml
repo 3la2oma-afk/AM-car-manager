@@ -2,7 +2,7 @@
 name: am_car_manager
 description: A.M Car Manager
 publish_to: 'none'
-version: 1.9.1+13
+version: 2.0.0+14
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -38,8 +38,6 @@ flutter:
     - 1797993161921.jpg
     - 1797995880145.png
     - logo_splash.png
-    - splash_car.png
-    - splash_name.png
   fonts:
     - family: Cairo
       fonts:

@@ -16,13 +16,13 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'currency.dart';
-import 'drift.dart';
 import 'guide.dart';
 import 'license.dart';
 import 'odometer.dart';
 import 'tank.dart';
 import 'theme.dart';
 import 'reminders.dart';
+import 'splash.dart';
 
 const String logoAsset = '1797995880145.png';
 
@@ -117,7 +117,7 @@ class _SplashPageState extends State<SplashPage> {
   void initState() {
     super.initState();
 
-    Future.delayed(const Duration(seconds: 6), () {
+    Future.delayed(const Duration(milliseconds: 5800), () {
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
@@ -133,48 +133,10 @@ class _SplashPageState extends State<SplashPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF123B68), amColor],
-          ),
-        ),
-        child: SafeArea(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 700),
-            curve: Curves.easeOut,
-            builder: (context, t, child) => Opacity(
-              opacity: t,
-              child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: DriftingLogo(),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Text(
-                    'سيارتك بتحبك… بس بتحب مصرياتك أكتر! 💸🤣',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    return Scaffold(body: SplashView(accent: palettes[paletteIndex].accent));
   }
 }
+
 class _Record {
   final bool maintenance;
   final int index;
@@ -2416,14 +2378,16 @@ class UnifiedRegisterPage extends StatefulWidget {
 
 class _UnifiedRegisterPageState
     extends State<UnifiedRegisterPage> {
-  late DateTime selectedMonth;
-  String selectedType = 'الكل';
+  static const String _fuel = 'وقود السيارة';
+  static const List<String> _tabs = ['الكل', 'الصيانة', 'المصاريف', 'الوقود'];
+
+  /// null تعني كل الأشهر.
+  DateTime? selectedMonth;
+  String tab = 'الكل';
   String selectedGroup = 'الكل';
   String query = '';
-  bool selectAll = false;
 
-  final TextEditingController searchController =
-      TextEditingController();
+  final TextEditingController searchController = TextEditingController();
 
   @override
   void initState() {
@@ -2452,484 +2416,265 @@ class _UnifiedRegisterPageState
       'تشرين الثاني',
       'كانون الأول',
     ];
-
     return '${months[d.month - 1]} ${d.year}';
   }
-   List<DateTime> get currentAvailableMonths {
-    final months = <String, DateTime>{};
+
+  List<DateTime> get months {
+    final found = <String, DateTime>{};
     final now = DateTime.now();
-
-    months['${now.year}-${now.month}'] =
-        DateTime(now.year, now.month);
-
-    for (final item in [
-      ...widget.expenses,
-      ...widget.maintenanceRecords,
-    ]) {
-      final date = DateTime.tryParse('${item['date'] ?? ''}');
-
-      if (date != null) {
-        months['${date.year}-${date.month}'] =
-            DateTime(date.year, date.month);
-      }
+    found['${now.year}-${now.month}'] = DateTime(now.year, now.month);
+    for (final r in allRecords) {
+      found['${r.date.year}-${r.date.month}'] =
+          DateTime(r.date.year, r.date.month);
     }
-
-    return months.values.toList()
-      ..sort((a, b) => b.compareTo(a));
-  } 
-
-  bool sameMonth(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month;
-
-  List<_Record> get allRecords {
-    final list = <_Record>[];
-
-    for (var i = 0; i < widget.expenses.length; i++) {
-      final e = widget.expenses[i];
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
-
-      if (d != null) {
-        list.add(_Record(
-          maintenance: false,
-          index: i,
-          data: e,
-          date: d,
-        ));
-      }
+    if (selectedMonth != null) {
+      final m = selectedMonth!;
+      found['${m.year}-${m.month}'] = DateTime(m.year, m.month);
     }
-
-    for (var i = 0;
-        i < widget.maintenanceRecords.length;
-        i++) {
-      final e = widget.maintenanceRecords[i];
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
-
-      if (d != null) {
-        list.add(_Record(
-          maintenance: true,
-          index: i,
-          data: e,
-          date: d,
-        ));
-      }
-    }
-
-    return list;
+    return found.values.toList()..sort((a, b) => b.compareTo(a));
   }
+
+  List<_Record> get allRecords => [
+        for (var i = 0; i < widget.expenses.length; i++)
+          if (DateTime.tryParse('${widget.expenses[i]['date'] ?? ''}')
+              case final d?)
+            _Record(
+                maintenance: false,
+                index: i,
+                data: widget.expenses[i],
+                date: d),
+        for (var i = 0; i < widget.maintenanceRecords.length; i++)
+          if (DateTime.tryParse(
+                  '${widget.maintenanceRecords[i]['date'] ?? ''}')
+              case final d?)
+            _Record(
+                maintenance: true,
+                index: i,
+                data: widget.maintenanceRecords[i],
+                date: d),
+      ];
+
+  bool _inTab(_Record r) => switch (tab) {
+        'الصيانة' => r.maintenance,
+        'المصاريف' => !r.maintenance && r.title != _fuel,
+        'الوقود' => !r.maintenance && r.title == _fuel,
+        _ => true,
+      };
+
+  bool _inMonth(_Record r) =>
+      selectedMonth == null ||
+      (r.date.year == selectedMonth!.year &&
+          r.date.month == selectedMonth!.month);
+
+  List<String> get groups => <String>{
+        'الكل',
+        for (final r in allRecords)
+          if (_inTab(r) && r.title.isNotEmpty) r.title,
+      }.toList();
 
   List<_Record> get filtered {
     final q = query.trim().toLowerCase();
-
-    return allRecords.where((r) {
-      if (!sameMonth(r.date, selectedMonth)) {
-        return false;
-      }
-
-      if (selectedType == 'مصروف' && r.maintenance) {
-        return false;
-      }
-
-      if (selectedType == 'صيانة' && !r.maintenance) {
-        return false;
-      }
-
-      if (selectedGroup != 'الكل' &&
-          r.title != selectedGroup) {
-        return false;
-      }
-
-      if (q.isNotEmpty) {
-        final haystack =
-            '${r.title} ${r.notes} ${cleanAmount(r.amount)} '
-            '${r.data['km'] ?? ''} ${r.date}'.toLowerCase();
-
-        if (!haystack.contains(q)) {
-          return false;
-        }
-      }
-
-      return true;
-    }).toList()
+    return allRecords
+        .where((r) =>
+            _inTab(r) &&
+            _inMonth(r) &&
+            (selectedGroup == 'الكل' || r.title == selectedGroup) &&
+            (q.isEmpty || r.notes.toLowerCase().contains(q)))
+        .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  Widget _filters(List<_Record> records) {
+    final sum = records.fold<double>(0, (s, r) => s + r.amount);
+    final liters = records.fold<double>(
+        0, (s, r) => s + ((r.data['liters'] as num?)?.toDouble() ?? 0));
+    final group = groups.contains(selectedGroup) ? selectedGroup : 'الكل';
+    // حذف فئة كاملة يحتاج شهراً ونوعاً محددين
+    final canDeleteGroup = selectedMonth != null &&
+        group != 'الكل' &&
+        query.isEmpty &&
+        records.isNotEmpty &&
+        records.every((r) => r.maintenance == records.first.maintenance);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final name in _tabs)
+              ChoiceChip(
+                label: Text(name),
+                selected: tab == name,
+                onSelected: (_) => setState(() {
+                  tab = name;
+                  selectedGroup = 'الكل';
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<DateTime?>(
+          key: ValueKey('month-$selectedMonth'),
+          initialValue: selectedMonth == null
+              ? null
+              : DateTime(selectedMonth!.year, selectedMonth!.month),
+          decoration: const InputDecoration(
+            labelText: 'الشهر',
+            prefixIcon: Icon(Icons.calendar_month),
+          ),
+          items: [
+            const DropdownMenuItem<DateTime?>(
+                value: null, child: Text('كل الأشهر')),
+            for (final m in months)
+              DropdownMenuItem<DateTime?>(
+                  value: m, child: Text(monthLabel(m))),
+          ],
+          onChanged: (v) => setState(() => selectedMonth = v),
+        ),
+        if (tab != 'الوقود') ...[
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            key: ValueKey('group-$tab-$group'),
+            initialValue: group,
+            decoration: const InputDecoration(
+              labelText: 'الفئة',
+              prefixIcon: Icon(Icons.category),
+            ),
+            items: [
+              for (final g in groups)
+                DropdownMenuItem(value: g, child: Text(g)),
+            ],
+            onChanged: (v) => setState(() => selectedGroup = v ?? 'الكل'),
+          ),
+        ],
+        const SizedBox(height: 10),
+        TextField(
+          controller: searchController,
+          decoration: InputDecoration(
+            labelText: 'بحث في الملاحظات',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      searchController.clear();
+                      setState(() => query = '');
+                    },
+                  ),
+          ),
+          onChanged: (v) => setState(() => query = v),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: amPale,
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'الإجمالي: ${widget.money.format(sum)} ل.س',
+                  style: TextStyle(
+                      color: amColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                ),
+                Text('عدد العمليات: ${records.length}'),
+                if (tab == 'الوقود')
+                  Text('الليترات: ${liters.toStringAsFixed(2)}'),
+              ],
+            ),
+          ),
+        ),
+        if (canDeleteGroup)
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade700),
+            icon: const Icon(Icons.delete_sweep),
+            label: Text('حذف كل "$group" في هذا الشهر'),
+            onPressed: () async {
+              await widget.onDeleteSelectedCategory(
+                selectedMonth!,
+                records.first.maintenance ? 'صيانة' : 'مصروف',
+                group,
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _tile(_Record r) {
+    final isFuel = !r.maintenance && r.title == _fuel;
+    final liters = (r.data['liters'] as num?)?.toDouble();
+    final price = (r.data['literPrice'] as num?)?.toDouble();
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor:
+              r.maintenance ? pale(const Color(0xFFFFF1DF)) : amPale,
+          child: Icon(
+            r.maintenance
+                ? Icons.build
+                : isFuel
+                    ? Icons.local_gas_station
+                    : Icons.receipt_long,
+            color: r.maintenance || isFuel ? Colors.deepOrange : amColor,
+          ),
+        ),
+        title: Text('${r.title} • ${widget.money.format(r.amount)} ل.س',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text([
+          '${widget.dateFormat.format(r.date)} • العداد: ${r.data['km'] ?? '-'}',
+          if (isFuel && liters != null)
+            '${liters.toStringAsFixed(2)} ليتر × ${widget.money.format(price ?? 0)}',
+          if (r.notes.isNotEmpty) r.notes,
+        ].join('\n')),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) async {
+            if (v == 'edit') {
+              await (r.maintenance
+                  ? widget.onEditMaintenance(r.index)
+                  : widget.onEditExpense(r.index));
+            } else {
+              await (r.maintenance
+                  ? widget.onDeleteMaintenance(r.index)
+                  : widget.onDeleteExpense(r.index));
+            }
+            if (mounted) setState(() {});
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('تعديل')),
+            PopupMenuItem(value: 'delete', child: Text('حذف')),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final records = filtered;
-
-    final groups = <String>{
-      'الكل',
-      if (selectedType == 'مصروف' ||
-          selectedType == 'الكل')
-        ...widget.expenses
-            .map((e) => '${e['category'] ?? ''}')
-            .where((e) => e.isNotEmpty),
-      if (selectedType == 'صيانة' ||
-          selectedType == 'الكل')
-        ...widget.maintenanceRecords
-            .map((e) => '${e['type'] ?? ''}')
-            .where((e) => e.isNotEmpty),
-    }.toList();
-
-    final sum = records.fold<double>(
-      0,
-      (s, r) => s + r.amount,
-    );
-    final monthlyFuelRecords = widget.expenses.where((e) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
-      return d != null && sameMonth(d, selectedMonth) &&
-          '${e['category'] ?? ''}' == 'وقود السيارة';
-    }).toList();
-    final monthlyFuelLiters = monthlyFuelRecords.fold<double>(
-      0, (total, e) => total + ((e['liters'] as num?)?.toDouble() ?? 0),
-    );
-    final monthlyFuelAmount = monthlyFuelRecords.fold<double>(
-      0.0, (total, e) => total + ((e['amount'] as num?)?.toDouble() ?? 0),
-    );
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('مصاريف وصيانة'),
-      ),
-      body: Column(
-        children: [
-  DropdownButtonFormField<DateTime>(
-    value: currentAvailableMonths.any(
-  (m) => sameMonth(m, selectedMonth),
-)
-    ? currentAvailableMonths.firstWhere(
-        (m) => sameMonth(m, selectedMonth),
-      )
-    : selectedMonth,
-decoration: const InputDecoration(
-  labelText: 'الشهر',
-  prefixIcon: Icon(Icons.calendar_month),
-),
-items: currentAvailableMonths
-    .map((m) => DropdownMenuItem(
-          value: m,
-          child: Text(monthLabel(m)),
-        ))
-    .toList(),
-onChanged: (v) {
-  if (v != null) {
-    setState(() {
-      selectedMonth = v;
-      selectAll = false;
-    });
-  }
-},
-),
-    
-          
-         
-
-                const SizedBox(height: 9),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: selectedType,
-                        decoration: const InputDecoration(
-                          labelText: 'نوع العملية',
-                        ),
-                        items: const [
-                          'الكل',
-                          'مصروف',
-                          'صيانة',
-                        ]
-                            .map((v) => DropdownMenuItem(
-                                  value: v,
-                                  child: Text(v),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              selectedType = v;
-                              selectedGroup = 'الكل';
-                              selectAll = false;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        value: groups.contains(selectedGroup)
-                            ? selectedGroup
-                            : 'الكل',
-                        decoration: const InputDecoration(
-                          labelText: 'الفئة / المجموعة',
-                        ),
-                        items: groups
-                            .map((v) => DropdownMenuItem(
-                                  value: v,
-                                  child: Text(
-                                    v,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() {
-                              selectedGroup = v;
-                              selectAll = false;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 9),
-
-                TextField(
-                  controller: searchController,
-                  decoration: InputDecoration(
-                    labelText:
-                        'بحث بالاسم أو المبلغ أو الملاحظات أو العداد',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              searchController.clear();
-                              setState(() => query = '');
-                            },
-                          ),
-                  ),
-                  onChanged: (v) {
-                    setState(() => query = v);
-                  },
-                ),
-
-                const SizedBox(height: 9),
-
-                Card(
-                  color: amPale,
-                  child: Padding(
-                    padding: const EdgeInsets.all(13),
-                    child: Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'إجمالي النتائج',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text('${records.length} عملية'),
-                          ],
-                        ),
-                        Text(
-                          '${widget.money.format(sum)} ل.س',
-                          style: TextStyle(
-                            color: amColor,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                if (selectedType != 'صيانة' &&
-                    (selectedGroup == 'الكل' || selectedGroup == 'وقود السيارة') &&
-                    monthlyFuelRecords.isNotEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text('ملخص الوقود - ${monthLabel(selectedMonth)}',
-                              style: TextStyle(fontWeight: FontWeight.bold, color: amColor)),
-                          const SizedBox(height: 6),
-                          Text('إجمالي الليترات: ${monthlyFuelLiters.toStringAsFixed(2)} ليتر'),
-                          Text('إجمالي المدفوع: ${widget.money.format(monthlyFuelAmount)} ل.س'),
-                          Text('عدد مرات التعبئة: ${monthlyFuelRecords.length}'),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                if ((selectedType == 'مصروف' ||
-                        selectedType == 'صيانة') &&
-                    selectedGroup != 'الكل') ...[
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: selectAll,
-                    title: Text(
-                      'تحديد جميع عمليات "$selectedGroup" '
-                      'في ${monthLabel(selectedMonth)}',
-                    ),
-                    subtitle: const Text(
-                      'سيقتصر الحذف على هذه الفئة والنوع المحددين فقط',
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        selectAll = value ?? false;
-                      });
-                    },
-                  ),
-
-                  if (selectAll)
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red.shade700,
-                        ),
-                        onPressed: () async {
-                          await widget.onDeleteSelectedCategory(
-                            selectedMonth,
-                            selectedType,
-                            selectedGroup,
-                          );
-
-                          if (mounted) {
-                            setState(() {
-                              selectAll = false;
-                            });
-                          }
-                        },
-                        icon: const Icon(Icons.delete_sweep),
-                        label: Text(
-                          'حذف سجلات "$selectedGroup" فقط',
-                        ),
-                      ),
-                    ),
-                ],
-             
-
-          Expanded(
-            child: records.isEmpty
-                ? const Center(
-                    child: Text('لا توجد عمليات مطابقة'),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                      12, 0, 12, 16,
-                    ),
-                    itemCount: records.length,
-                    itemBuilder: (ctx, i) {
-                      final r = records[i];
-
-                      return Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: r.maintenance
-                                ? pale(const Color(0xFFFFF1DF))
-                                : amPale,
-                            child: Icon(
-                              r.maintenance
-                                  ? Icons.build
-                                  : Icons.receipt_long,
-                              color: r.maintenance
-                                  ? Colors.deepOrange
-                                  : amColor,
-                            ),
-                          ),
-                          title: Text(
-                            r.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${r.maintenance ? 'صيانة' : 'مصروف'}'
-                            ' • ${widget.dateFormat.format(r.date)}'
-                            ' • العداد: ${r.data['km'] ?? '-'} كم'
-                            '${!r.maintenance && r.title == 'وقود السيارة' && r.data['liters'] != null ? '\nالكمية: ${((r.data['liters'] as num).toDouble()).toStringAsFixed(2)} ليتر • سعر الليتر: ${widget.money.format((r.data['literPrice'] as num?)?.toDouble() ?? 0)} ل.س' : ''}'
-                            '${r.notes.isEmpty ? '' : '\n${r.notes}'}',
-                          ),
-                          isThreeLine: true,
-                          trailing: SizedBox(
-                            width: 105,
-                            child: Column(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.center,
-                              children: [
-                                FittedBox(
-                                  child: Text(
-                                    '${widget.money.format(r.amount)} ل.س',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: amColor,
-                                    ),
-                                  ),
-                                ),
-                                PopupMenuButton<String>(
-                                  padding: EdgeInsets.zero,
-                                  onSelected: (v) async {
-                                    if (r.maintenance) {
-                                      if (v == 'edit') {
-                                        await widget
-                                            .onEditMaintenance(r.index);
-                                      }
-                                      if (v == 'delete') {
-                                        await widget
-                                            .onDeleteMaintenance(r.index);
-                                      }
-                                    } else {
-                                      if (v == 'edit') {
-                                        await widget
-                                            .onEditExpense(r.index);
-                                      }
-                                      if (v == 'delete') {
-                                        await widget
-                                            .onDeleteExpense(r.index);
-                                      }
-                                    }
-
-                                     if (mounted) {
-                                     final months = currentAvailableMonths;
-                                     if (!months.any((m) => sameMonth(m, selectedMonth))) {
-                                      selectedMonth = months.first;
-  }
-  setState(() {});
-}
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Text('تعديل'),
-                                    ),
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('حذف'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+      appBar: AppBar(title: const Text('السجلات')),
+      body: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 24),
+        itemCount: records.isEmpty ? 2 : records.length + 1,
+        itemBuilder: (ctx, i) {
+          if (i == 0) return _filters(records);
+          if (records.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: Text('لا توجد عمليات مطابقة')),
+            );
+          }
+          return _tile(records[i - 1]);
+        },
       ),
     );
   }
 }
-
-
-
-
