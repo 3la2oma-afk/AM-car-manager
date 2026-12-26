@@ -2,21 +2,64 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-/// سيارة تشفّط حول اسم التطبيق وتترك أثر الدواليب والدخان.
-class DriftingName extends StatefulWidget {
-  const DriftingName({super.key, required this.carColor});
-
-  final Color carColor;
+/// سيارة الشعار تدخل وتشفّط حول الاسم ثم تقف، فيكتمل الشعار الأصلي.
+class DriftingLogo extends StatefulWidget {
+  const DriftingLogo({super.key});
 
   @override
-  State<DriftingName> createState() => _DriftingNameState();
+  State<DriftingLogo> createState() => _DriftingLogoState();
 }
 
-class _DriftingNameState extends State<DriftingName>
+// قياسات الصور بوحدات الشعار الأصلي (369×400)
+const double _s = 300 / 369;
+const Offset _origin = Offset(10, 17);
+const Size _carSize = Size(335 * _s, 156 * _s);
+const Size _nameSize = Size(227 * _s, 119 * _s);
+const Offset _carHome = Offset(10 + 184.5 * _s, 17 + 191 * _s);
+const Offset _nameHome = Offset(10 + 181.5 * _s, 17 + 325.5 * _s);
+const Offset _center = Offset(160, 190);
+const double _rx = 108, _ry = 122;
+const double _small = 0.46;
+
+class _Pose {
+  const _Pose(this.position, this.scale, this.facing, this.tilt);
+  final Offset position;
+  final double scale;
+  final double facing; // 1 نحو اليسار، -1 نحو اليمين
+  final double tilt;
+}
+
+_Pose _pose(double t) {
+  if (t < 0.16) {
+    final p = Curves.easeOut.transform(t / 0.16);
+    return _Pose(
+        Offset(460 - (460 - _center.dx) * p, _center.dy + _ry), _small, 1, 0.1);
+  }
+  if (t < 0.68) {
+    final p = (t - 0.16) / 0.52;
+    final a = pi / 2 + p * 3 * pi;
+    final facing = (sin(a) * 3).clamp(-1.0, 1.0).toDouble();
+    return _Pose(
+      _center + Offset(_rx * cos(a), _ry * sin(a)),
+      _small,
+      facing,
+      0.22 * cos(a) + 0.1,
+    );
+  }
+  final p = Curves.easeInOut.transform(((t - 0.68) / 0.18).clamp(0.0, 1.0));
+  return _Pose(
+    Offset.lerp(_center - const Offset(0, _ry), _carHome, p)!,
+    _small + (1 - _small) * p,
+    -1 + 2 * p,
+    0.1 * (1 - p),
+  );
+}
+
+class _DriftingLogoState extends State<DriftingLogo>
     with SingleTickerProviderStateMixin {
   late final AnimationController _run = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3600),
+    duration: const Duration(milliseconds: 3500),
   )..forward();
 
   @override
@@ -25,125 +68,128 @@ class _DriftingNameState extends State<DriftingName>
     super.dispose();
   }
 
+  Widget _at(Offset center, Size size, Widget child) => Positioned(
+        left: center.dx - size.width / 2,
+        top: center.dy - size.height / 2,
+        width: size.width,
+        height: size.height,
+        child: child,
+      );
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 320,
-        height: 290,
-        child: AnimatedBuilder(
-          animation: _run,
-          builder: (context, child) => CustomPaint(
-            painter: _DriftPainter(_run.value, widget.carColor),
-            child: child,
-          ),
-          child: const Center(
-            child: Text(
-              'A.M\nكار مانجر',
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                fontSize: 38,
-                height: 1.4,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: 320,
+          height: 360,
+          child: AnimatedBuilder(
+            animation: _run,
+            builder: (context, _) {
+              final t = _run.value;
+              final pose = _pose(t);
+              final settle = Curves.easeInOut
+                  .transform(((t - 0.68) / 0.18).clamp(0.0, 1.0));
+              final full = ((t - 0.86) / 0.14).clamp(0.0, 1.0);
+
+              final name = _at(
+                Offset.lerp(_center, _nameHome, settle)!,
+                _nameSize * (0.82 + 0.18 * settle),
+                Opacity(
+                  opacity: (t / 0.2).clamp(0.0, 1.0),
+                  child: Image.asset('splash_name.png', fit: BoxFit.fill),
+                ),
+              );
+              final car = _at(
+                pose.position,
+                _carSize * pose.scale,
+                Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..rotateZ(pose.tilt * pose.facing)
+                    ..scale(pose.facing, 1.0),
+                  child: Image.asset('splash_car.png', fit: BoxFit.fill),
+                ),
+              );
+              // في أعلى المدار تمر السيارة خلف الاسم
+              final behind = pose.position.dy < _center.dy;
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: 1 - full,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(painter: _SmokePainter(t)),
+                          ),
+                          if (behind) ...[car, name] else ...[name, car],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (full > 0)
+                    Positioned(
+                      left: _origin.dx,
+                      top: _origin.dy,
+                      width: 300,
+                      height: 400 * _s,
+                      child: Opacity(
+                        opacity: full,
+                        child: Image.asset('logo_splash.png', fit: BoxFit.fill),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       );
 }
 
-class _DriftPainter extends CustomPainter {
-  _DriftPainter(this.t, this.color);
+/// أثر الدواليب والدخان خلف السيارة.
+class _SmokePainter extends CustomPainter {
+  _SmokePainter(this.t);
 
   final double t;
-  final Color color;
 
-  static const double _rx = 126, _ry = 108;
-  static const double _turns = 1.8;
-  static const double _slide = 0.6; // زاوية انزلاق المؤخرة
-
-  double _angle(double time) =>
-      -pi / 2 + Curves.easeInOutSine.transform(time) * 2 * pi * _turns;
-
-  Offset _position(Size size, double a) =>
-      size.center(Offset.zero) + Offset(_rx * cos(a), _ry * sin(a));
-
-  /// اتجاه مقدمة السيارة: مماس المسار مع ميل نحو الداخل.
-  double _heading(double a) => atan2(_ry * cos(a), -_rx * sin(a)) + _slide;
-
-  Offset _wheel(Size size, double time, double side) {
-    final a = _angle(time);
-    final h = _heading(a);
-    return _position(size, a) +
-        Offset(cos(h), sin(h)) * -15 +
-        Offset(-sin(h), cos(h)) * side;
+  Offset _wheel(double time, double side) {
+    final pose = _pose(time);
+    final width = _carSize.width * pose.scale;
+    return pose.position + Offset(side * width * pose.facing, width * 0.19);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    // أثر الدواليب
-    const step = 0.006;
-    for (final side in [-11.0, 11.0]) {
-      for (var time = max(0.0, t - 0.4); time + step <= t; time += step) {
-        final fade = 1 - (t - time) / 0.4;
+    if (t > 0.8) return;
+    const step = 0.008;
+    for (final side in [0.12, 0.36]) {
+      for (var time = max(0.0, t - 0.22); time + step <= t; time += step) {
+        final fade = 1 - (t - time) / 0.22;
         canvas.drawLine(
-          _wheel(size, time, side),
-          _wheel(size, time + step, side),
+          _wheel(time, side),
+          _wheel(time + step, side),
           Paint()
-            ..strokeWidth = 5
+            ..strokeWidth = 4
             ..strokeCap = StrokeCap.round
-            ..color = Colors.black.withValues(alpha: 0.35 * fade),
+            ..color = Colors.black.withValues(alpha: 0.4 * fade),
         );
       }
     }
-    // الدخان
     for (var i = 1; i <= 14; i++) {
-      final time = t - i * 0.014;
+      final time = t - i * 0.012;
       if (time < 0) break;
-      final jitter = Offset(sin(i * 12.9) * 7, cos(i * 7.3) * 7);
-      for (final side in [-11.0, 11.0]) {
-        canvas.drawCircle(
-          _wheel(size, time, side) + jitter,
-          4 + i * 1.1,
-          Paint()..color = Colors.white.withValues(alpha: 0.2 * (1 - i / 15)),
-        );
-      }
-    }
-
-    final a = _angle(t);
-    final position = _position(size, a);
-    canvas.save();
-    canvas.translate(position.dx, position.dy);
-    canvas.rotate(_heading(a));
-    _car(canvas);
-    canvas.restore();
-  }
-
-  void _car(Canvas canvas) {
-    void box(double x, double y, double w, double h, double r, Color c) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
-        Paint()..color = c,
+      final jitter = Offset(sin(i * 12.9) * 8, cos(i * 7.3) * 8);
+      canvas.drawCircle(
+        _wheel(time, 0.34) + jitter,
+        5 + i * 1.2,
+        Paint()..color = Colors.white.withValues(alpha: 0.22 * (1 - i / 15)),
       );
     }
-
-    const dark = Color(0xFF111111);
-    // الدواليب
-    for (final x in [-20.0, 9.0]) {
-      box(x, -17, 12, 6, 2, dark);
-      box(x, 11, 12, 6, 2, dark);
-    }
-    box(-27, -14, 54, 28, 10, color); // الهيكل
-    box(-13, -11, 27, 22, 6, const Color(0xFF17324F)); // الزجاج
-    box(-7, -10, 14, 20, 4, color); // السقف
-    box(-29, -12, 4, 24, 1, dark); // الجناح الخلفي
-    box(23, -11, 4, 6, 2, const Color(0xFFFFF3B0)); // الأضواء
-    box(23, 5, 4, 6, 2, const Color(0xFFFFF3B0));
-    box(-26, -11, 2, 5, 1, Colors.redAccent);
-    box(-26, 6, 2, 5, 1, Colors.redAccent);
   }
 
   @override
-  bool shouldRepaint(_DriftPainter old) => old.t != t || old.color != color;
+  bool shouldRepaint(_SmokePainter old) => old.t != t;
 }

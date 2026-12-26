@@ -2,6 +2,23 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+/// مبلغ الخزان الممتلئ الافتراضي بالليرة الجديدة.
+const int defaultTankFull = 20000;
+
+/// يتضاعف إذا تجاوزه أعلى شهر.
+num tankCapacity(num highest, num full) {
+  var capacity = full;
+  while (capacity > 0 && highest > capacity) {
+    capacity *= 2;
+  }
+  return capacity;
+}
+
+double tankLevel(num total, num highest, num full) {
+  if (total <= 0 || full <= 0) return 0;
+  return (total / tankCapacity(highest, full)).clamp(0.03, 1.0).toDouble();
+}
+
 /// خزان وقود يمتلئ بطبقات ملوّنة من الأسفل.
 /// [level] نسبة الامتلاء من 0 إلى 1، و[parts] قيم الطبقات.
 class FuelTank extends StatelessWidget {
@@ -18,12 +35,20 @@ class FuelTank extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 1400),
-        curve: Curves.easeOutCubic,
-        builder: (context, t, _) => CustomPaint(
-          size: const Size(84, 128),
-          painter: _TankPainter(level * t, t, parts, outline),
+        // يرتفع من المستوى السابق إلى الجديد بالتدريج
+        tween: Tween(begin: 0, end: level),
+        duration: const Duration(milliseconds: 1800),
+        curve: Curves.easeInOut,
+        builder: (context, value, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CustomPaint(
+              size: const Size(84, 128),
+              painter: _TankPainter(value, value * 3, parts, outline),
+            ),
+            Text('${(value * 100).round()}%',
+                style: const TextStyle(fontSize: 12)),
+          ],
         ),
       );
 }
