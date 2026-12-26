@@ -59,7 +59,7 @@ class _DriftingLogoState extends State<DriftingLogo>
     with SingleTickerProviderStateMixin {
   late final AnimationController _run = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 3500),
+    duration: const Duration(milliseconds: 5000),
   )..forward();
 
   @override

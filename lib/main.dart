@@ -118,7 +118,7 @@ class _SplashPageState extends State<SplashPage> {
   void initState() {
     super.initState();
 
-    Future.delayed(const Duration(seconds: 4), () {
+    Future.delayed(const Duration(seconds: 6), () {
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
@@ -218,8 +218,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int currentKm = 0;
   int? manualKm;
   List<int> _savedKms = [];
-  /// مبلغ الخزان الممتلئ بالليرة الجديدة.
-  int tankFull = defaultTankFull;
   int nextOilKm = 5000;
   String oilAlertSoundPath = '';
 
@@ -368,7 +366,6 @@ void initState() {
     try {
       prefs ??= await SharedPreferences.getInstance();
       manualKm = prefs!.getInt('manualKm');
-      tankFull = prefs!.getInt('tankFull') ?? defaultTankFull;
       _savedKms = recordKms([...expenses, ...maintenanceRecords]);
       license = await License.load(prefs!);
       await license!.noteRecords(expenses.length + maintenanceRecords.length);
@@ -846,36 +843,6 @@ Future<void> silenceOilAlert() async {
         ),
       ),
     );
-  }
-
-  Future<void> editTankFull() async {
-    final field = TextEditingController(
-        text: '${newCurrency ? tankFull : tankFull * oldPerNew}');
-    final value = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('سعة خزان المقارنة'),
-        content: TextField(
-          controller: field,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-              labelText: 'المبلغ الذي يملأ الخزان ($currencyShort)'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, parseInteger(field.text)),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    if (value == null || value <= 0 || !mounted) return;
-    setState(() =>
-        tankFull = newCurrency ? value : max(1, value ~/ oldPerNew));
-    prefs ??= await SharedPreferences.getInstance();
-    await prefs!.setInt('tankFull', tankFull);
   }
 
   Future<void> chooseCurrency() async {
@@ -2009,7 +1976,6 @@ Future<void> exportExcel() async {
     final oilDue = remaining <= 500;
     final recent = allRecordsSorted.take(3).toList();
     final compare = selectedMonthsComparison();
-    final maxAmount = compare.values.map((v) => v['total'] ?? 0).fold<double>(0, (a, b) => a > b ? a : b);
 
     return Scaffold(
       appBar: AppBar(
@@ -2297,11 +2263,6 @@ if (v == 'guide') showUsageGuide();
             if (compare.isEmpty)
               const Text('لا توجد أشهر كافية للمقارنة')
             else ...[
-              TextButton.icon(
-                onPressed: editTankFull,
-                icon: const Icon(Icons.local_gas_station, size: 18),
-                label: Text('الخزان الممتلئ = ${money.format(tankCapacity(maxAmount, newCurrency ? tankFull : tankFull * oldPerNew))} (تغيير)'),
-              ),
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: compare.entries.map((entry) {
@@ -2312,8 +2273,7 @@ if (v == 'guide') showUsageGuide();
                     Text(money.format(totalAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
                     FuelTank(
-                      level: tankLevel(totalAmount, maxAmount,
-                          newCurrency ? tankFull : tankFull * oldPerNew),
+                      level: tankLevel(newCurrency ? totalAmount : totalAmount / oldPerNew),
                       outline: amColor,
                       parts: [
                         ((values['expenses'] ?? 0) - (values['fuel'] ?? 0), amColor),
