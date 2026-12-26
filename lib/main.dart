@@ -78,6 +78,7 @@ Future<void> main() async {
     paletteIndex =
         (prefs.getInt('palette') ?? 0).clamp(0, palettes.length - 1).toInt();
     darkMode = prefs.getBool('darkMode') ?? false;
+    entrySound = prefs.getBool('entrySound') ?? true;
   } catch (_) {}
   runApp(const AMApp());
 }
@@ -769,6 +770,17 @@ Future<void> silenceOilAlert() async {
               onChanged: (v) {
                 _setLook(dark: v);
                 refresh(() {});
+              },
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.volume_up),
+              title: const Text('صوت المحرك عند الدخول'),
+              value: entrySound,
+              onChanged: (v) async {
+                entrySound = v;
+                refresh(() {});
+                prefs ??= await SharedPreferences.getInstance();
+                await prefs!.setBool('entrySound', v);
               },
             ),
             const Padding(

@@ -1,6 +1,10 @@
 import 'dart:math';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+
+/// صوت المحرك عند الدخول، ويمكن إيقافه من الإعدادات.
+bool entrySound = true;
 
 /// شاشة الدخول: عدّاد سيارة يدور حول الشعار ثم يظهر الترحيب.
 class SplashView extends StatefulWidget {
@@ -19,8 +23,26 @@ class _SplashViewState extends State<SplashView>
     duration: const Duration(milliseconds: 5200),
   )..forward();
 
+  AudioPlayer? _player;
+
+  @override
+  void initState() {
+    super.initState();
+    if (entrySound) _playEngine();
+  }
+
+  Future<void> _playEngine() async {
+    try {
+      final player = _player = AudioPlayer();
+      await player.play(AssetSource('engine.wav'));
+    } catch (_) {
+      // الصوت إضافة فقط؛ لا يوقف فتح التطبيق.
+    }
+  }
+
   @override
   void dispose() {
+    _player?.dispose().ignore();
     _run.dispose();
     super.dispose();
   }
@@ -43,7 +65,8 @@ class _SplashViewState extends State<SplashView>
           child: AnimatedBuilder(
             animation: _run,
             builder: (context, _) {
-              final logo = _part(0.05, 0.3, Curves.easeOutBack);
+              final logo = _part(0.0, 0.08);
+              final drive = _part(0.0, 0.32, Curves.easeOutBack);
               final sweep = _part(0.15, 0.75, Curves.easeInOutCubic);
               final title = _part(0.6, 0.78);
               final slogan = _part(0.72, 0.88);
@@ -63,9 +86,10 @@ class _SplashViewState extends State<SplashView>
                             painter: _GaugePainter(sweep, widget.accent),
                             child: Center(
                               child: Opacity(
-                                opacity: logo.clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  scale: 0.6 + 0.4 * logo,
+                                opacity: logo,
+                                child: Transform.translate(
+                                  // دخول سريع من اليمين ثم فرملة
+                                  offset: Offset(420 * (1 - drive), 0),
                                   child: Image.asset('logo_splash.png',
                                       width: 172),
                                 ),
