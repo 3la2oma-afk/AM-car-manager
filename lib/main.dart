@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'currency.dart';
 import 'license.dart';
 import 'reminders.dart';
 
@@ -62,6 +63,11 @@ int? parseInteger(String text) => int.tryParse(
 double? parseDecimal(String text) => double.tryParse(
     normalizeDigits(text).replaceAll('،', '.').replaceAll(',', '.'));
 
+/// true = الليرة الجديدة.
+bool newCurrency = true;
+String get currencyName => newCurrency ? 'الجديدة' : 'القديمة';
+String get currencyShort => newCurrency ? 'ليرة جديدة' : 'ليرة قديمة';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AMApp());
@@ -77,6 +83,7 @@ class AMApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Cairo',
         colorScheme: ColorScheme.fromSeed(seedColor: amColor),
         scaffoldBackgroundColor: const Color(0xFFF4F6F8),
         appBarTheme: const AppBarTheme(
@@ -110,7 +117,7 @@ class _SplashPageState extends State<SplashPage> {
   void initState() {
     super.initState();
 
-    Future.delayed(const Duration(seconds: 4), () {
+    Future.delayed(const Duration(milliseconds: 1500), () {
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
@@ -127,32 +134,57 @@ class _SplashPageState extends State<SplashPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              logoAsset,
-              width: 250,
-              height: 250,
-              fit: BoxFit.contain,
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF123B68), amColor],
+          ),
+        ),
+        child: SafeArea(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 700),
+            curve: Curves.easeOut,
+            builder: (context, t, child) => Opacity(
+              opacity: t,
+              child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
             ),
-            const SizedBox(height: 14),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'سيارتك بتحبك… بس بتحب مصرياتك أكتر! 💸🤣',
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF123B68),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(36),
+                  ),
+                  child: Image.asset(logoAsset,
+                      width: 180, height: 180, fit: BoxFit.contain),
                 ),
-              ),
+                const SizedBox(height: 24),
+                const Text(
+                  'A.M Car Manager',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                  child: Text(
+                    'سيارتك بتحبك… بس بتحب مصرياتك أكتر! 💸🤣',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, color: Colors.white),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -171,7 +203,7 @@ class _Record {
     required this.date,
   });
 
-  int get amount => (data['amount'] as num?)?.toInt() ?? 0;
+  double get amount => (data['amount'] as num?)?.toDouble() ?? 0;
   String get title => maintenance
       ? '${data['type'] ?? 'صيانة'}'
       : '${data['category'] ?? 'مصروف'}';
@@ -206,7 +238,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 List<DateTime> comparisonMonths = [];
-  final NumberFormat money = NumberFormat('#,##0', 'en_US');
+  final NumberFormat money = NumberFormat('#,##0.##', 'en_US');
   final DateFormat dateFormat = DateFormat('yyyy-MM-dd');
 
     bool oilAlertMuted = false;
@@ -239,17 +271,17 @@ List<DateTime> comparisonMonths = [];
         return d != null && sameMonth(d, selectedMonth);
       }).toList();
 
-  int get total => filteredExpenses.fold<int>(
-        0, (s, e) => s + ((e['amount'] as num?)?.toInt() ?? 0));
+  double get total => filteredExpenses.fold<double>(
+        0, (s, e) => s + ((e['amount'] as num?)?.toDouble() ?? 0));
 
-  int get monthlyMaintenanceTotal => filteredMaintenance.fold<int>(
-        0, (s, e) => s + ((e['amount'] as num?)?.toInt() ?? 0));
+  double get monthlyMaintenanceTotal => filteredMaintenance.fold<double>(
+        0, (s, e) => s + ((e['amount'] as num?)?.toDouble() ?? 0));
 
-  int get monthlyGrandTotal => total + monthlyMaintenanceTotal;
+  double get monthlyGrandTotal => total + monthlyMaintenanceTotal;
 
-  int get fuelTotal => filteredExpenses
+  double get fuelTotal => filteredExpenses
       .where((e) => ['وقود السيارة', 'وقود'].contains('${e['category'] ?? ''}'))
-      .fold<int>(0, (s, e) => s + ((e['amount'] as num?)?.toInt() ?? 0));
+      .fold<double>(0, (s, e) => s + ((e['amount'] as num?)?.toDouble() ?? 0));
 
   List<_Record> get monthlyRecords {
     final result = <_Record>[];
@@ -331,6 +363,7 @@ void initState() {
       carType = prefs!.getString('carType') ?? '';
       plate = prefs!.getString('plate') ?? '';
       photoPath = prefs!.getString('photoPath') ?? '';
+      newCurrency = prefs!.getString('currency') != 'old';
       currentKm = prefs!.getInt('currentKm') ?? 0;
       nextOilKm = prefs!.getInt('nextOilKm') ?? 5000;
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
@@ -799,6 +832,67 @@ Future<void> silenceOilAlert() async {
     );
   }
 
+  Future<void> showSettings() async {
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('الإعدادات: العملة'),
+        children: [
+          for (final isNew in [true, false])
+            ListTile(
+              leading: Icon(newCurrency == isNew
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off),
+              title: Text(isNew ? 'الليرة الجديدة' : 'الليرة القديمة'),
+              onTap: () => Navigator.pop(ctx, isNew),
+            ),
+        ],
+      ),
+    );
+    if (choice == null || choice == newCurrency || !mounted) return;
+
+    var convert = false;
+    if (expenses.isNotEmpty || maintenanceRecords.isNotEmpty) {
+      final answer = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('المبالغ المسجلة سابقاً'),
+          content: Text(choice
+              ? 'هل تريد تحويلها إلى الليرة الجديدة (القسمة على $oldPerNew)؟'
+              : 'هل تريد تحويلها إلى الليرة القديمة (الضرب بـ $oldPerNew)؟'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('لا، الأرقام صحيحة'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('حوّل'),
+            ),
+          ],
+        ),
+      );
+      if (answer == null || !mounted) return;
+      convert = answer;
+    }
+
+    setState(() {
+      if (convert) {
+        convertRecords(expenses, toNew: choice);
+        convertRecords(maintenanceRecords, toNew: choice);
+      }
+      newCurrency = choice;
+    });
+    prefs ??= await SharedPreferences.getInstance();
+    await prefs!.setString('currency', choice ? 'new' : 'old');
+    await saveData();
+    message('العملة الآن: $currencyShort');
+  }
+
   Future<void> addExpense({int? editIndex}) async {
     if (!_canWrite(editing: editIndex != null)) return;
     final old = editIndex == null ? null : expenses[editIndex];
@@ -836,7 +930,7 @@ Future<void> silenceOilAlert() async {
                 final l = parseDecimal(liters.text);
                 final p = parseDecimal(literPrice.text);
                 if (l != null && l > 0 && p != null && p > 0) {
-                  amount.text = (l * p).round().toString();
+                  amount.text = cleanAmount(l * p).toString();
                   refresh(() {});
                 }
               },
@@ -845,13 +939,13 @@ Future<void> silenceOilAlert() async {
             TextField(
               controller: literPrice,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'سعر الليتر بالليرة السورية'),
+              decoration: InputDecoration(labelText: 'سعر الليتر بالليرة $currencyName'),
               onChanged: (_) {
                 final l = parseDecimal(liters.text);
                 final p = parseDecimal(literPrice.text);
                 final a = parseDecimal(amount.text);
                 if (l != null && l > 0 && p != null && p > 0) {
-                  amount.text = (l * p).round().toString();
+                  amount.text = cleanAmount(l * p).toString();
                 } else if (a != null && a > 0 && p != null && p > 0) {
                   liters.text = (a / p).toStringAsFixed(2);
                 }
@@ -861,8 +955,8 @@ Future<void> silenceOilAlert() async {
             const SizedBox(height: 12),
             TextField(
               controller: amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'إجمالي سعر الوقود بالليرة السورية'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'إجمالي سعر الوقود بالليرة $currencyName'),
               onChanged: (_) {
                 final a = parseDecimal(amount.text);
                 final p = parseDecimal(literPrice.text);
@@ -875,8 +969,8 @@ Future<void> silenceOilAlert() async {
             const SizedBox(height: 8),
             const Text('يمكنك إدخال الليترات وسعر الليتر لحساب الإجمالي، أو إدخال الإجمالي وسعر الليتر لحساب الليترات.'),
           ] else
-            TextField(controller: amount, keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'المبلغ بالليرة السورية')),
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'المبلغ بالليرة $currencyName')),
           const SizedBox(height: 12),
           TextField(controller: km, keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'قراءة العداد (اختياري)')),
@@ -892,7 +986,8 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final value = parseInteger(amount.text);
+            final parsed = parseDecimal(amount.text);
+            final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
             final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
             final fuelLiters = parseDecimal(liters.text);
@@ -967,8 +1062,8 @@ Future<void> silenceOilAlert() async {
             onChanged: (v) { if (v != null) refresh(() => type = v); },
           ),
           const SizedBox(height: 12),
-          TextField(controller: amount, keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'التكلفة بالليرة السورية')),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: 'التكلفة بالليرة $currencyName')),
           const SizedBox(height: 12),
           TextField(controller: km, keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'قراءة العداد (اختياري)')),
@@ -984,7 +1079,8 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final value = parseInteger(amount.text);
+            final parsed = parseDecimal(amount.text);
+            final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
             final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
             if (value == null || value <= 0 || (kmText.isNotEmpty && (kmValue == null || kmValue < 0))) {
@@ -1133,9 +1229,9 @@ Future<void> silenceOilAlert() async {
     if (result != null && mounted) setState(() => comparisonMonths = result);
   }
 
-  Map<String, Map<String, int>> selectedMonthsComparison() {
+  Map<String, Map<String, double>> selectedMonthsComparison() {
     final months = comparisonMonths.isEmpty ? availableMonths.take(3).toList() : comparisonMonths;
-    final result = <String, Map<String, int>>{};
+    final result = <String, Map<String, double>>{};
     for (final month in months) {
       result[monthKey(month)] = {'expenses': 0, 'fuel': 0, 'maintenance': 0, 'total': 0};
     }
@@ -1143,7 +1239,7 @@ Future<void> silenceOilAlert() async {
       final d = DateTime.tryParse('${item['date'] ?? ''}');
       final key = d == null ? '' : monthKey(d);
       if (!result.containsKey(key)) continue;
-      final amount = (item['amount'] as num?)?.toInt() ?? 0;
+      final amount = (item['amount'] as num?)?.toDouble() ?? 0;
       result[key]!['expenses'] = result[key]!['expenses']! + amount;
       if (['وقود السيارة', 'وقود'].contains('${item['category'] ?? ''}')) {
         result[key]!['fuel'] = result[key]!['fuel']! + amount;
@@ -1154,7 +1250,7 @@ Future<void> silenceOilAlert() async {
       final d = DateTime.tryParse('${item['date'] ?? ''}');
       final key = d == null ? '' : monthKey(d);
       if (!result.containsKey(key)) continue;
-      final amount = (item['amount'] as num?)?.toInt() ?? 0;
+      final amount = (item['amount'] as num?)?.toDouble() ?? 0;
       result[key]!['maintenance'] = result[key]!['maintenance']! + amount;
       result[key]!['total'] = result[key]!['total']! + amount;
     }
@@ -1171,6 +1267,7 @@ Future<void> silenceOilAlert() async {
     }
     return {
       'schemaVersion': 2,
+      'currency': newCurrency ? 'new' : 'old',
       'createdAt': DateTime.now().toIso8601String(),
       'carType': carType,
       'plate': plate,
@@ -1506,6 +1603,11 @@ Future<void> restore() async {
     });
 
     createdPhotoPath = null;
+    final currency = data['currency'];
+    if (currency == 'new' || currency == 'old') {
+      await store.setString('currency', currency as String);
+      if (mounted) setState(() => newCurrency = currency == 'new');
+    }
     _checkOilAlert();
     message('تمت الاستعادة بنجاح');
   } catch (e) {
@@ -1544,9 +1646,9 @@ Future<void> exportExcel() async {
     expenseSheet.appendRow([
       TextCellValue('التاريخ'),
       TextCellValue('الفئة'),
-      TextCellValue('المبلغ ل.س'),
+      TextCellValue('المبلغ ($currencyShort)'),
       TextCellValue('كمية الوقود ليتر'),
-      TextCellValue('سعر الليتر ل.س'),
+      TextCellValue('سعر الليتر ($currencyShort)'),
       TextCellValue('قراءة العداد'),
       TextCellValue('الملاحظات'),
     ]);
@@ -1568,7 +1670,7 @@ Future<void> exportExcel() async {
     maintenanceSheet.appendRow([
       TextCellValue('التاريخ'),
       TextCellValue('نوع الصيانة'),
-      TextCellValue('التكلفة ل.س'),
+      TextCellValue('التكلفة ($currencyShort)'),
       TextCellValue('قراءة العداد'),
       TextCellValue('الملاحظات'),
     ]);
@@ -1660,7 +1762,7 @@ Future<void> exportExcel() async {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, color: color, size: 23),
         const SizedBox(height: 9),
-        Text(title, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        Text(title, style: const TextStyle(fontSize: 14, color: Colors.black54)),
         const SizedBox(height: 4),
         FittedBox(fit: BoxFit.scaleDown, child: Text(value,
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: color))),
@@ -1845,7 +1947,7 @@ Future<void> exportExcel() async {
     final oilDue = remaining <= 500;
     final recent = allRecordsSorted.take(3).toList();
     final compare = selectedMonthsComparison();
-    final maxAmount = compare.values.map((v) => v['total'] ?? 0).fold<int>(0, (a, b) => a > b ? a : b);
+    final maxAmount = compare.values.map((v) => v['total'] ?? 0).fold<double>(0, (a, b) => a > b ? a : b);
 
     return Scaffold(
       appBar: AppBar(
@@ -1877,6 +1979,7 @@ PopupMenuButton<String>(
   tooltip: 'القائمة',
   onSelected: (v) {
     if (v == 'license') showSubscription();
+    if (v == 'settings') showSettings();
     if (v == 'excel') exportExcel();
     if (v == 'backup') backup();
     if (v == 'saveBackup') saveBackupToDevice();
@@ -1889,6 +1992,7 @@ if (v == 'guide') showUsageGuide();
   },
   itemBuilder: (_) => const [
     PopupMenuItem(value: 'license', child: Text('الاشتراك')),
+    PopupMenuItem(value: 'settings', child: Text('الإعدادات (العملة)')),
     PopupMenuItem(value: 'excel', child: Text('تصدير Excel')),
     PopupMenuItem(value: 'backup', child: Text('نسخة احتياطية ومشاركة')),
     PopupMenuItem(value: 'saveBackup', child: Text('حفظ نسخة احتياطية على الجهاز')),
@@ -2075,7 +2179,7 @@ if (v == 'guide') showUsageGuide();
         ))),
         const SizedBox(height: 8),
         Row(children: [
-          const Expanded(child: Text('ملخص الشهر',
+          Expanded(child: Text('ملخص الشهر ($currencyShort)',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
           TextButton.icon(onPressed: selectMonth, icon: const Icon(Icons.calendar_month),
             label: Text(monthLabel(selectedMonth))),
@@ -2139,24 +2243,24 @@ if (v == 'guide') showUsageGuide();
                   final totalAmount = values['total'] ?? 0;
                   final height = maxAmount == 0 ? 5.0 :
                     (100.0 * totalAmount / maxAmount).clamp(5.0, 100.0).toDouble();
-                  return SizedBox(width: 82, child: Column(children: [
-                    Text(money.format(totalAmount), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                  return SizedBox(width: 104, child: Column(children: [
+                    Text(money.format(totalAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
                     Container(height: height, width: 30,
                       decoration: BoxDecoration(color: amColor, borderRadius: BorderRadius.circular(6))),
                     const SizedBox(height: 5),
                     Text(monthLabel(DateTime.parse('${entry.key}-01')),
-    style: const TextStyle(fontSize: 10)),
+    style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 7),
-                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 9)),
-                    Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 9, color: Colors.deepOrange)),
-                    Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 9, color: Colors.green)),
+                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 12)),
+                    Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                    Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.green)),
                   ]));
                 }).toList(),
               )),
               const SizedBox(height: 4),
               const Text('الإجمالي والمصاريف والوقود والصيانة لكل شهر • اختر شهرين أو أكثر',
-                style: TextStyle(fontSize: 11, color: Colors.black54)),
+                style: TextStyle(fontSize: 13, color: Colors.black54)),
             ],
           ],
         ))),
@@ -2175,6 +2279,8 @@ if (v == 'guide') showUsageGuide();
               child: Wrap(children: [
                 ListTile(leading: const Icon(Icons.key), title: const Text('الاشتراك'),
                   onTap: () { Navigator.pop(ctx); showSubscription(); }),
+                ListTile(leading: const Icon(Icons.settings), title: const Text('الإعدادات (العملة)'),
+                  onTap: () { Navigator.pop(ctx); showSettings(); }),
                 ListTile(leading: const Icon(Icons.file_download), title: const Text('تصدير Excel'),
                   onTap: () { Navigator.pop(ctx); exportExcel(); }),
                 ListTile(leading: const Icon(Icons.backup), title: const Text('نسخة احتياطية ومشاركة'),
@@ -2402,7 +2508,7 @@ class _UnifiedRegisterPageState
 
       if (q.isNotEmpty) {
         final haystack =
-            '${r.title} ${r.notes} ${r.amount} '
+            '${r.title} ${r.notes} ${cleanAmount(r.amount)} '
             '${r.data['km'] ?? ''} ${r.date}'.toLowerCase();
 
         if (!haystack.contains(q)) {
@@ -2433,7 +2539,7 @@ class _UnifiedRegisterPageState
             .where((e) => e.isNotEmpty),
     }.toList();
 
-    final sum = records.fold<int>(
+    final sum = records.fold<double>(
       0,
       (s, r) => s + r.amount,
     );
@@ -2445,8 +2551,8 @@ class _UnifiedRegisterPageState
     final monthlyFuelLiters = monthlyFuelRecords.fold<double>(
       0, (total, e) => total + ((e['liters'] as num?)?.toDouble() ?? 0),
     );
-    final monthlyFuelAmount = monthlyFuelRecords.fold<int>(
-      0, (total, e) => total + ((e['amount'] as num?)?.toInt() ?? 0),
+    final monthlyFuelAmount = monthlyFuelRecords.fold<double>(
+      0.0, (total, e) => total + ((e['amount'] as num?)?.toDouble() ?? 0),
     );
 
     return Scaffold(
