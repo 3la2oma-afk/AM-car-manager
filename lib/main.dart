@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'license.dart';
+import 'reminders.dart';
 
 const Color amColor = Color(0xFF1769AA);
 const Color amPale = Color(0xFFEAF2F9);
@@ -187,6 +188,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   SharedPreferences? prefs;
   License? license;
+  bool backupOverdue = false;
   bool loading = true;
   OverlayEntry? _logoPreviewEntry;
    
@@ -356,6 +358,7 @@ void initState() {
       loading = false;
     });
     _checkOilAlert();
+    unawaited(_startReminders());
   }
 
   Future<List<Map<String, dynamic>>> _readList(String key) async {
@@ -376,6 +379,22 @@ void initState() {
     }
   }
 
+  bool get _oilDue => nextOilKm > 0 && nextOilKm - currentKm <= 500;
+
+  Future<void> _startReminders() async {
+    try {
+      final overdue = await Reminders.backupOverdue(prefs!);
+      if (mounted) setState(() => backupOverdue = overdue);
+      await Reminders.init();
+      await Reminders.sync(oilDue: _oilDue);
+    } catch (_) {}
+  }
+
+  Future<void> _backupDone() async {
+    await Reminders.backupDone(prefs!);
+    if (mounted) setState(() => backupOverdue = false);
+  }
+
   Future<void> saveData() async {
     prefs ??= await SharedPreferences.getInstance();
     await prefs!.setString('carType', carType);
@@ -388,6 +407,7 @@ void initState() {
     await prefs!.setString('expenses', jsonEncode(expenses));
     await prefs!.setString('maintenanceRecords', jsonEncode(maintenanceRecords));
     await license?.noteRecords(expenses.length + maintenanceRecords.length);
+    await Reminders.sync(oilDue: _oilDue);
   }
 
   void message(String text) {
@@ -1175,7 +1195,9 @@ Future<void> silenceOilAlert() async {
   '${dir.path}/${generateFileName('AM_Backup', 'json')}',
 );
       await file.writeAsString(jsonEncode(await makeBackupData()), flush: true);
-      await Share.shareXFiles([XFile(file.path)], text: 'نسخة احتياطية من A.M');
+      final result = await Share.shareXFiles([XFile(file.path)],
+          text: 'نسخة احتياطية من A.M');
+      if (result.status == ShareResultStatus.success) await _backupDone();
     } catch (e) {
       message('فشل إنشاء النسخة الاحتياطية: $e');
     }
@@ -1192,6 +1214,7 @@ Future<void> silenceOilAlert() async {
       if (savedUri == null) {
         message('تم إلغاء حفظ النسخة');
       } else {
+        await _backupDone();
         message('تم حفظ النسخة الاحتياطية');
       }
     } catch (e) {
@@ -1983,6 +2006,16 @@ if (v == 'guide') showUsageGuide();
           Card(child: Padding(padding: const EdgeInsets.all(10),
             child: Text(loadError!, style: const TextStyle(color: Colors.red)))),
         
+        if (backupOverdue)
+          Card(
+            color: const Color(0xFFE8F1FA),
+            child: ListTile(
+              leading: const Icon(Icons.backup),
+              title: const Text('مر أسبوع دون نسخة احتياطية'),
+              subtitle: const Text('اضغط لحفظ نسخة على الهاتف'),
+              onTap: saveBackupToDevice,
+            ),
+          ),
         if (license != null && (!license!.subscribed || license!.daysLeft <= 30))
           Card(
             color: license!.active ? const Color(0xFFFFF4E0) : const Color(0xFFFFEBEE),

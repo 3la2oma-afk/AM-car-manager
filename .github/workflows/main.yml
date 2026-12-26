@@ -22,7 +22,7 @@ jobs:
           channel: stable
 
       - name: Generate Android
-        run: flutter create --platforms=android .
+        run: flutter create --platforms=android --org com.alaoma .
 
       - name: Set A.M App Name
         run: |
@@ -63,6 +63,9 @@ jobs:
           s = s.replace(debug, 'signingConfig = signingConfigs.getByName("release")')
           p.write_text(s)
           PY
+
+      - name: Set up notifications
+        run: python3 tools/setup_android.py
 
       - name: Install dependencies
         run: flutter pub get
