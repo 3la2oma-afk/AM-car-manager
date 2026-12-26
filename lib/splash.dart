@@ -1,10 +1,6 @@
 import 'dart:math';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-
-/// صوت المحرك عند الدخول، ويمكن إيقافه من الإعدادات.
-bool entrySound = true;
 
 /// شاشة الدخول: عدّاد سيارة يدور حول الشعار ثم يظهر الترحيب.
 class SplashView extends StatefulWidget {
@@ -23,26 +19,8 @@ class _SplashViewState extends State<SplashView>
     duration: const Duration(milliseconds: 5200),
   )..forward();
 
-  AudioPlayer? _player;
-
-  @override
-  void initState() {
-    super.initState();
-    if (entrySound) _playEngine();
-  }
-
-  Future<void> _playEngine() async {
-    try {
-      final player = _player = AudioPlayer();
-      await player.play(AssetSource('engine.wav'));
-    } catch (_) {
-      // الصوت إضافة فقط؛ لا يوقف فتح التطبيق.
-    }
-  }
-
   @override
   void dispose() {
-    _player?.dispose().ignore();
     _run.dispose();
     super.dispose();
   }
