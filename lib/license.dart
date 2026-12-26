@@ -7,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// المفتاح العام فقط. المفتاح الخاص موجود في أداة البائع ولا يُرفع أبداً.
 const String _publicKey = 'hpeTtYzoAaTuKqRqVy+dQFVorO897chHNJJCEl0K1TI=';
-const int trialDays = 14;
+/// عدد القيود المسموح بها في النسخة التجريبية (مصروف أو صيانة).
+const int trialRecords = 2;
 
 int dayNumber(DateTime d) =>
     DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
@@ -59,9 +60,6 @@ class License {
       n = n * 256 + b;
     }
     final license = License._(prefs, '$n'.padLeft(13, '0'));
-    if (prefs.getInt('trialStart') == null) {
-      await prefs.setInt('trialStart', dayNumber(DateTime.now()));
-    }
     final saved = prefs.getString('license');
     if (saved != null) {
       license._codeExpiry = await verifyCode(saved, license.deviceId);
@@ -83,12 +81,24 @@ class License {
 
   bool get subscribed => _codeExpiry != null;
 
-  int get expiryDay =>
-      _codeExpiry ?? (_prefs.getInt('trialStart') ?? _today) + trialDays - 1;
+  int get expiryDay => _codeExpiry ?? 0;
 
-  int get daysLeft => max(0, expiryDay - _today + 1);
+  int get daysLeft => subscribed ? max(0, expiryDay - _today + 1) : 0;
 
   bool get active => daysLeft > 0;
+
+  int get trialLeft => max(0, trialRecords - (_prefs.getInt('trialUsed') ?? 0));
+
+  /// يتذكر أكبر عدد قيود وصل إليه، كي لا يعيد الحذفُ التجربة.
+  Future<void> noteRecords(int count) async {
+    if (!subscribed && count > (_prefs.getInt('trialUsed') ?? 0)) {
+      await _prefs.setInt('trialUsed', count);
+    }
+  }
+
+  /// المشترك يكتب حتى انتهاء المدة. التجربة تضيف قيدين وتعدّلهما.
+  bool canWrite({required bool editing}) =>
+      subscribed ? active : editing || trialLeft > 0;
 
   Future<bool> activate(String code) async {
     final expiry = await verifyCode(code, deviceId);

@@ -343,6 +343,7 @@ void initState() {
     try {
       prefs ??= await SharedPreferences.getInstance();
       license = await License.load(prefs!);
+      await license!.noteRecords(expenses.length + maintenanceRecords.length);
     } catch (e) {
       loadError = 'تعذر التحقق من الاشتراك: $e';
     }
@@ -386,6 +387,7 @@ void initState() {
     await prefs!.setString('oilAlertSoundPath', oilAlertSoundPath);
     await prefs!.setString('expenses', jsonEncode(expenses));
     await prefs!.setString('maintenanceRecords', jsonEncode(maintenanceRecords));
+    await license?.noteRecords(expenses.length + maintenanceRecords.length);
   }
 
   void message(String text) {
@@ -699,8 +701,8 @@ Future<void> silenceOilAlert() async {
 }
         
 
-  bool _canWrite() {
-    if (license?.active ?? false) return true;
+  bool _canWrite({required bool editing}) {
+    if (license?.canWrite(editing: editing) ?? false) return true;
     showSubscription();
     return false;
   }
@@ -716,10 +718,13 @@ Future<void> silenceOilAlert() async {
       lic.expiryDay * 86400000,
       isUtc: true,
     );
-    final status = !lic.active
-        ? 'انتهى الاشتراك. يمكنك عرض بياناتك وتصديرها.'
-        : '${lic.subscribed ? 'اشتراكك' : 'تجربتك المجانية'} صالح حتى '
-            '${dateFormat.format(expiry)} (${lic.daysLeft} يوم)';
+    final status = !lic.subscribed
+        ? 'نسخة تجريبية: متبقي ${lic.trialLeft} من $trialRecords قيود. '
+            'اشترك لإضافة قيود بلا حدود.'
+        : !lic.active
+            ? 'انتهى الاشتراك. يمكنك عرض بياناتك وتصديرها.'
+            : 'اشتراكك صالح حتى ${dateFormat.format(expiry)} '
+                '(${lic.daysLeft} يوم)';
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -775,7 +780,7 @@ Future<void> silenceOilAlert() async {
   }
 
   Future<void> addExpense({int? editIndex}) async {
-    if (!_canWrite()) return;
+    if (!_canWrite(editing: editIndex != null)) return;
     final old = editIndex == null ? null : expenses[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
     final liters = TextEditingController(text: old == null ? '' : '${old['liters'] ?? ''}');
@@ -917,7 +922,7 @@ Future<void> silenceOilAlert() async {
   }
 
   Future<void> addMaintenance({int? editIndex}) async {
-    if (!_canWrite()) return;
+    if (!_canWrite(editing: editIndex != null)) return;
     final old = editIndex == null ? null : maintenanceRecords[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
@@ -1983,10 +1988,12 @@ if (v == 'guide') showUsageGuide();
             color: license!.active ? const Color(0xFFFFF4E0) : const Color(0xFFFFEBEE),
             child: ListTile(
               leading: const Icon(Icons.key),
-              title: Text(license!.active
-                  ? 'متبقي ${license!.daysLeft} يوم'
-                  : 'انتهى الاشتراك'),
-              subtitle: const Text('اضغط لإدخال رمز التجديد'),
+              title: Text(!license!.subscribed
+                  ? 'نسخة تجريبية: متبقي ${license!.trialLeft} قيد'
+                  : license!.active
+                      ? 'متبقي ${license!.daysLeft} يوم'
+                      : 'انتهى الاشتراك'),
+              subtitle: const Text('اضغط لإدخال رمز الاشتراك'),
               onTap: showSubscription,
             ),
           ),
