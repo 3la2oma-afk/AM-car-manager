@@ -15,6 +15,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'license.dart';
+
 const Color amColor = Color(0xFF1769AA);
 const Color amPale = Color(0xFFEAF2F9);
 const String logoAsset = '1797995880145.png';
@@ -184,6 +186,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   SharedPreferences? prefs;
+  License? license;
   bool loading = true;
   OverlayEntry? _logoPreviewEntry;
    
@@ -335,6 +338,13 @@ void initState() {
       maintenanceRecords = await _readList('maintenanceRecords');
     } catch (e) {
       loadError = 'تعذر قراءة بعض البيانات: $e';
+    }
+
+    try {
+      prefs ??= await SharedPreferences.getInstance();
+      license = await License.load(prefs!);
+    } catch (e) {
+      loadError = 'تعذر التحقق من الاشتراك: $e';
     }
 
     if (!mounted) return;
@@ -672,7 +682,7 @@ Future<void> silenceOilAlert() async {
 
   Future<DateTime?> _pickDate(DateTime initial) {
   final first = DateTime(2000);
-  final last = DateTime(2027, 12, 31);
+  final last = DateTime(2100, 12, 31);
 
   final safeInitial = initial.isAfter(last)
       ? last
@@ -689,7 +699,83 @@ Future<void> silenceOilAlert() async {
 }
         
 
+  bool _canWrite() {
+    if (license?.active ?? false) return true;
+    showSubscription();
+    return false;
+  }
+
+  Future<void> showSubscription() async {
+    final lic = license;
+    if (lic == null) {
+      message('تعذر التحقق من الاشتراك، أعد فتح التطبيق');
+      return;
+    }
+    final code = TextEditingController();
+    final expiry = DateTime.fromMillisecondsSinceEpoch(
+      lic.expiryDay * 86400000,
+      isUtc: true,
+    );
+    final status = !lic.active
+        ? 'انتهى الاشتراك. يمكنك عرض بياناتك وتصديرها.'
+        : '${lic.subscribed ? 'اشتراكك' : 'تجربتك المجانية'} صالح حتى '
+            '${dateFormat.format(expiry)} (${lic.daysLeft} يوم)';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('الاشتراك'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(status),
+            const SizedBox(height: 12),
+            const Text('رقم جهازك، أرسله للبائع:'),
+            SelectableText(
+              lic.deviceId,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: lic.deviceId));
+                message('تم نسخ رقم الجهاز');
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('نسخ الرقم'),
+            ),
+            TextField(
+              controller: code,
+              maxLines: 3,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'الصق رمز التجديد'),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final ok = await lic.activate(code.text);
+              if (!ctx.mounted) return;
+              if (!ok) {
+                message('الرمز غير صحيح أو منتهٍ أو لجهاز آخر');
+                return;
+              }
+              Navigator.pop(ctx);
+              if (mounted) setState(() {});
+              message('تم تفعيل الاشتراك');
+            },
+            child: const Text('تفعيل'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> addExpense({int? editIndex}) async {
+    if (!_canWrite()) return;
     final old = editIndex == null ? null : expenses[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
     final liters = TextEditingController(text: old == null ? '' : '${old['liters'] ?? ''}');
@@ -795,11 +881,6 @@ Future<void> silenceOilAlert() async {
               message('أدخل كمية الوقود وسعر الليتر أو الإجمالي وسعر الليتر');
               return;
             }
-           if (DateTime(date.year, date.month, date.day)
-    .isAfter(DateTime(2027, 12, 31))) {
-  message('انتهت فترة التسجيل المسموح بها');
-  return;
-} 
             Navigator.pop(ctx, {
               'category': category, 'amount': value, 'km': kmValue,
               if (category == 'وقود السيارة') ...{
@@ -836,6 +917,7 @@ Future<void> silenceOilAlert() async {
   }
 
   Future<void> addMaintenance({int? editIndex}) async {
+    if (!_canWrite()) return;
     final old = editIndex == null ? null : maintenanceRecords[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
@@ -884,11 +966,6 @@ Future<void> silenceOilAlert() async {
               message('تحقق من التكلفة وقراءة العداد');
               return;
             }
-            if (DateTime(date.year, date.month, date.day)
-    .isAfter(DateTime(2027, 12, 31))) {
-  message('انتهت فترة التسجيل المسموح بها');
-  return;
-}
             Navigator.pop(ctx, {
               'type': type, 'amount': value, 'km': kmValue,
               'date': date.toIso8601String(), 'notes': notes.text.trim(),
@@ -1771,6 +1848,7 @@ Future<void> exportExcel() async {
 PopupMenuButton<String>(
   tooltip: 'القائمة',
   onSelected: (v) {
+    if (v == 'license') showSubscription();
     if (v == 'excel') exportExcel();
     if (v == 'backup') backup();
     if (v == 'saveBackup') saveBackupToDevice();
@@ -1782,6 +1860,7 @@ if (v == 'removeSound') removeOilAlertSound();
 if (v == 'guide') showUsageGuide();
   },
   itemBuilder: (_) => const [
+    PopupMenuItem(value: 'license', child: Text('الاشتراك')),
     PopupMenuItem(value: 'excel', child: Text('تصدير Excel')),
     PopupMenuItem(value: 'backup', child: Text('نسخة احتياطية ومشاركة')),
     PopupMenuItem(value: 'saveBackup', child: Text('حفظ نسخة احتياطية على الجهاز')),
@@ -1899,6 +1978,18 @@ if (v == 'guide') showUsageGuide();
           Card(child: Padding(padding: const EdgeInsets.all(10),
             child: Text(loadError!, style: const TextStyle(color: Colors.red)))),
         
+        if (license != null && (!license!.subscribed || license!.daysLeft <= 30))
+          Card(
+            color: license!.active ? const Color(0xFFFFF4E0) : const Color(0xFFFFEBEE),
+            child: ListTile(
+              leading: const Icon(Icons.key),
+              title: Text(license!.active
+                  ? 'متبقي ${license!.daysLeft} يوم'
+                  : 'انتهى الاشتراك'),
+              subtitle: const Text('اضغط لإدخال رمز التجديد'),
+              onTap: showSubscription,
+            ),
+          ),
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(15), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -2042,6 +2133,8 @@ if (v == 'guide') showUsageGuide();
           if (i == 3) {
             showModalBottomSheet<void>(context: context, builder: (ctx) => SafeArea(
               child: Wrap(children: [
+                ListTile(leading: const Icon(Icons.key), title: const Text('الاشتراك'),
+                  onTap: () { Navigator.pop(ctx); showSubscription(); }),
                 ListTile(leading: const Icon(Icons.file_download), title: const Text('تصدير Excel'),
                   onTap: () { Navigator.pop(ctx); exportExcel(); }),
                 ListTile(leading: const Icon(Icons.backup), title: const Text('نسخة احتياطية ومشاركة'),

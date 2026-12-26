@@ -1,0 +1,101 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:android_id/android_id.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// المفتاح العام فقط. المفتاح الخاص موجود في أداة البائع ولا يُرفع أبداً.
+const String _publicKey = 'hpeTtYzoAaTuKqRqVy+dQFVorO897chHNJJCEl0K1TI=';
+const int trialDays = 14;
+
+int dayNumber(DateTime d) =>
+    DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+
+/// يعيد يوم انتهاء الرمز إن كان صحيحاً لهذا الجهاز، وإلا null.
+Future<int?> verifyCode(String code, String deviceId) async {
+  try {
+    var clean = code.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '');
+    clean = base64Url.normalize(clean);
+    final bytes = base64Url.decode(clean);
+    if (bytes.length != 66) return null;
+    final expiry = (bytes[0] << 8) | bytes[1];
+    final ok = await Ed25519().verify(
+      utf8.encode('AM1|$deviceId|$expiry'),
+      signature: Signature(
+        bytes.sublist(2),
+        publicKey: SimplePublicKey(
+          base64.decode(_publicKey),
+          type: KeyPairType.ed25519,
+        ),
+      ),
+    );
+    return ok ? expiry : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+class License {
+  License._(this._prefs, this.deviceId);
+
+  final SharedPreferences _prefs;
+  final String deviceId;
+  int? _codeExpiry;
+
+  static Future<License> load(SharedPreferences prefs) async {
+    String? source;
+    try {
+      source = await const AndroidId().getId();
+    } catch (_) {}
+    if (source == null || source.isEmpty) {
+      source = prefs.getString('installId') ??
+          '${Random.secure().nextInt(1 << 31)}';
+      await prefs.setString('installId', source);
+    }
+    final hash = await Sha256().hash(utf8.encode('am:$source'));
+    var n = 0;
+    for (final b in hash.bytes.take(5)) {
+      n = n * 256 + b;
+    }
+    final license = License._(prefs, '$n'.padLeft(13, '0'));
+    if (prefs.getInt('trialStart') == null) {
+      await prefs.setInt('trialStart', dayNumber(DateTime.now()));
+    }
+    final saved = prefs.getString('license');
+    if (saved != null) {
+      license._codeExpiry = await verifyCode(saved, license.deviceId);
+    }
+    await license._touch();
+    return license;
+  }
+
+  /// آخر يوم شوهد، كي لا يفيد إرجاع تاريخ الهاتف.
+  Future<void> _touch() async {
+    final now = dayNumber(DateTime.now());
+    if (now > (_prefs.getInt('lastDay') ?? 0)) {
+      await _prefs.setInt('lastDay', now);
+    }
+  }
+
+  int get _today =>
+      max(dayNumber(DateTime.now()), _prefs.getInt('lastDay') ?? 0);
+
+  bool get subscribed => _codeExpiry != null;
+
+  int get expiryDay =>
+      _codeExpiry ?? (_prefs.getInt('trialStart') ?? _today) + trialDays - 1;
+
+  int get daysLeft => max(0, expiryDay - _today + 1);
+
+  bool get active => daysLeft > 0;
+
+  Future<bool> activate(String code) async {
+    final expiry = await verifyCode(code, deviceId);
+    if (expiry == null || expiry < dayNumber(DateTime.now())) return false;
+    await _prefs.setString('license', code);
+    await _prefs.setInt('lastDay', dayNumber(DateTime.now()));
+    _codeExpiry = expiry;
+    return true;
+  }
+}
