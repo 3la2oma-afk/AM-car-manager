@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'currency.dart';
+import 'drift.dart';
 import 'guide.dart';
 import 'license.dart';
 import 'odometer.dart';
@@ -154,8 +155,11 @@ class _SplashPageState extends State<SplashPage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Image.asset('logo_splash.png',
-                    width: 250, fit: BoxFit.contain),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: DriftingName(
+                      carColor: palettes[paletteIndex].accent),
+                ),
                 const SizedBox(height: 24),
                 const Text(
                   'A.M Car Manager',
