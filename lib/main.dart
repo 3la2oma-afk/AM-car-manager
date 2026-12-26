@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'currency.dart';
+import 'guide.dart';
 import 'license.dart';
 import 'reminders.dart';
 
@@ -81,6 +82,9 @@ class AMApp extends StatelessWidget {
     return MaterialApp(
       title: 'A.M Car Manager',
       debugShowCheckedModeBanner: false,
+      // يجعل النوافذ المنبثقة والصفحات كلها من اليمين إلى اليسار.
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
       theme: ThemeData(
         useMaterial3: true,
         fontFamily: 'Cairo',
@@ -611,58 +615,9 @@ Future<void> silenceOilAlert() async {
     
 
   void showUsageGuide() {
-  
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعليمات استخدام A.M Car Manager'),
-        content: const SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'A.M Car Manager\n'
-                'إعداد وتطوير: Alaa.Mhli',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              SizedBox(height: 16),
-              Text(
-                '1. بيانات السيارة\n'
-                'أدخل نوع السيارة ورقم اللوحة، ويمكنك إضافة صورة لسيارتك.\n\n'
-                '2. العداد وتغيير الزيت\n'
-                'أدخل قراءة العداد الحالية وقراءة العداد القادمة لتغيير الزيت. '
-                'سيظهر تنبيه عند اقتراب موعد التغيير أو تجاوزه.\n\n'
-                '3. صوت تنبيه الزيت\n'
-                'من قائمة المزيد اختر صوت التنبيه، ثم حدد ملفاً من هاتفك. '
-                'يمكنك تجربة الصوت أو حذفه. لا يوجد صوت افتراضي.\n\n'
-                '4. إضافة المصاريف\n'
-                'سجل مصاريف السيارة مثل الوقود والغسيل والتأمين والمخالفات والتجديد والمصاريف الأخرى.\n\n'
-                '5. الصيانة\n'
-                'سجل عمليات الصيانة مع وصف العملية وتكلفتها وتاريخها.\n\n'
-                '6. سجل المصاريف والصيانة\n'
-                'يمكنك مراجعة العمليات والبحث والتصفية حسب الشهر والنوع.\n\n'
-                '7. مقارنة الأشهر\n'
-                'استخدم المقارنة لمراجعة مصاريف شهرين أو ثلاثة أشهر.\n\n'
-                '8. Excel والنسخ الاحتياطي\n'
-                'يمكنك تصدير البيانات إلى Excel وإنشاء نسخة احتياطية لاستعادتها عند الحاجة.\n\n'
-                'احرص على الاحتفاظ بنسخة احتياطية دورياً.',
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إغلاق'),
-          ),
-        ],
-      ),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const GuidePage()));
   }
-
 
   Future<void> editCar() async {
     final type = TextEditingController(text: carType);
@@ -2003,7 +1958,7 @@ if (v == 'guide') showUsageGuide();
         PopupMenuItem(value: 'stopSound', child: Text('إيقاف صوت التنبيه')),
     PopupMenuItem(value: 'removeSound', child: Text('حذف الصوت المختار')),
     PopupMenuDivider(),
-    PopupMenuItem(value: 'guide', child: Text('تعليمات الاستخدام')),
+    PopupMenuItem(value: 'guide', child: Text('دليل المستخدم')),
   ],
 ),
           
