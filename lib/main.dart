@@ -19,11 +19,10 @@ import 'currency.dart';
 import 'guide.dart';
 import 'license.dart';
 import 'odometer.dart';
-import 'prism.dart';
+import 'tank.dart';
+import 'theme.dart';
 import 'reminders.dart';
 
-const Color amColor = Color(0xFF1769AA);
-const Color amPale = Color(0xFFEAF2F9);
 const String logoAsset = '1797995880145.png';
 
 const List<String> expenseCategories = [
@@ -73,6 +72,12 @@ String get currencyShort => newCurrency ? 'ليرة جديدة' : 'ليرة قد
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    paletteIndex =
+        (prefs.getInt('palette') ?? 0).clamp(0, palettes.length - 1).toInt();
+    darkMode = prefs.getBool('darkMode') ?? false;
+  } catch (_) {}
   runApp(const AMApp());
 }
 
@@ -81,31 +86,19 @@ class AMApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<int>(
+      valueListenable: themeChanges,
+      builder: (context, _, __) => MaterialApp(
       title: 'A.M Car Manager',
       debugShowCheckedModeBanner: false,
       // يجعل النوافذ المنبثقة والصفحات كلها من اليمين إلى اليسار.
       builder: (context, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Cairo',
-        colorScheme: ColorScheme.fromSeed(seedColor: amColor),
-        scaffoldBackgroundColor: const Color(0xFFF4F6F8),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: amColor,
-          elevation: 1,
-          centerTitle: false,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        ),
-      ),
+      theme: buildTheme(),
       home: const Directionality(
         textDirection: TextDirection.rtl,
       child: SplashPage(),  
+      ),
       ),
     );
   }
@@ -142,7 +135,7 @@ class _SplashPageState extends State<SplashPage> {
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -797,11 +790,72 @@ Future<void> silenceOilAlert() async {
     );
   }
 
+  Future<void> _setLook({int? palette, bool? dark}) async {
+    paletteIndex = palette ?? paletteIndex;
+    darkMode = dark ?? darkMode;
+    themeChanges.value++;
+    if (mounted) setState(() {});
+    prefs ??= await SharedPreferences.getInstance();
+    await prefs!.setInt('palette', paletteIndex);
+    await prefs!.setBool('darkMode', darkMode);
+  }
+
   Future<void> showSettings() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => SimpleDialog(
+          title: const Text('الإعدادات'),
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.dark_mode),
+              title: const Text('الوضع الليلي'),
+              value: darkMode,
+              onChanged: (v) {
+                _setLook(dark: v);
+                refresh(() {});
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+              child: Text('لون التطبيق'),
+            ),
+            for (var i = 0; i < palettes.length; i++)
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: palettes[i].primary,
+                  child: CircleAvatar(
+                      radius: 7, backgroundColor: palettes[i].accent),
+                ),
+                title: Text(palettes[i].name),
+                trailing: paletteIndex == i ? const Icon(Icons.check) : null,
+                onTap: () {
+                  _setLook(palette: i);
+                  refresh(() {});
+                },
+              ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.payments),
+              title: const Text('العملة'),
+              subtitle: Text(currencyShort),
+              onTap: () {
+                Navigator.pop(ctx);
+                chooseCurrency();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> chooseCurrency() async {
     final choice = await showDialog<bool>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('الإعدادات: العملة'),
+        title: const Text('العملة'),
         children: [
           for (final isNew in [true, false])
             ListTile(
@@ -1736,13 +1790,14 @@ Future<void> exportExcel() async {
 
 
 
-  Widget _summaryCard(String title, String value, IconData icon, {Color color = amColor}) {
+  Widget _summaryCard(String title, String value, IconData icon, {Color? color}) {
+    color ??= amColor;
     return Expanded(child: Card(child: Padding(
       padding: const EdgeInsets.all(13),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, color: color, size: 23),
         const SizedBox(height: 9),
-        Text(title, style: const TextStyle(fontSize: 14, color: Colors.black54)),
+        Text(title, style: TextStyle(fontSize: 14, color: mutedColor)),
         const SizedBox(height: 4),
         FittedBox(fit: BoxFit.scaleDown, child: Text(value,
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: color))),
@@ -1756,7 +1811,7 @@ Future<void> exportExcel() async {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: r.maintenance ? const Color(0xFFFFF1DF) : amPale,
+          backgroundColor: r.maintenance ? pale(const Color(0xFFFFF1DF)) : amPale,
           child: Icon(r.maintenance ? Icons.build : Icons.receipt_long,
             color: r.maintenance ? Colors.deepOrange : amColor),
         ),
@@ -1774,7 +1829,7 @@ Future<void> exportExcel() async {
             PopupMenuItem(value: 'delete', child: Text('حذف')),
           ],
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('$amount ل.س', style: const TextStyle(fontWeight: FontWeight.bold, color: amColor, fontSize: 12)),
+            Text('$amount ل.س', style: TextStyle(fontWeight: FontWeight.bold, color: amColor, fontSize: 12)),
             const Icon(Icons.more_vert, size: 18),
           ]),
         ),
@@ -1972,7 +2027,7 @@ if (v == 'guide') showUsageGuide();
   },
   itemBuilder: (_) => const [
     PopupMenuItem(value: 'license', child: Text('الاشتراك')),
-    PopupMenuItem(value: 'settings', child: Text('الإعدادات (العملة)')),
+    PopupMenuItem(value: 'settings', child: Text('الإعدادات')),
     PopupMenuItem(value: 'excel', child: Text('تصدير Excel')),
     PopupMenuItem(value: 'backup', child: Text('نسخة احتياطية ومشاركة')),
     PopupMenuItem(value: 'saveBackup', child: Text('حفظ نسخة احتياطية على الجهاز')),
@@ -2012,7 +2067,7 @@ if (v == 'guide') showUsageGuide();
                       )
                     : Container(
                         color: amPale,
-                        child: const Center(
+                        child: Center(
                           child: Icon(
                             Icons.add_a_photo,
                             size: 42,
@@ -2092,7 +2147,7 @@ if (v == 'guide') showUsageGuide();
         
         if (backupOverdue)
           Card(
-            color: const Color(0xFFE8F1FA),
+            color: pale(const Color(0xFFE8F1FA)),
             child: ListTile(
               leading: const Icon(Icons.backup),
               title: const Text('مر أسبوع دون نسخة احتياطية'),
@@ -2102,7 +2157,7 @@ if (v == 'guide') showUsageGuide();
           ),
         if (license != null && (!license!.subscribed || license!.daysLeft <= 30))
           Card(
-            color: license!.active ? const Color(0xFFFFF4E0) : const Color(0xFFFFEBEE),
+            color: license!.active ? pale(const Color(0xFFFFF4E0)) : pale(const Color(0xFFFFEBEE)),
             child: ListTile(
               leading: const Icon(Icons.key),
               title: Text(!license!.subscribed
@@ -2118,7 +2173,7 @@ if (v == 'guide') showUsageGuide();
         Card(child: Padding(padding: const EdgeInsets.all(15), child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Icon(Icons.speed, color: amColor),
+              Icon(Icons.speed, color: amColor),
               const SizedBox(width: 8),
               const Expanded(child: Text('عداد السيارة وتغيير الزيت',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
@@ -2132,7 +2187,7 @@ if (v == 'guide') showUsageGuide();
             Container(
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(
-                color: oilDue ? const Color(0xFFFFEBEE) : const Color(0xFFEAF5EC),
+                color: oilDue ? pale(const Color(0xFFFFEBEE)) : pale(const Color(0xFFEAF5EC)),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(children: [
@@ -2221,29 +2276,31 @@ if (v == 'guide') showUsageGuide();
                   
                   final values = entry.value;
                   final totalAmount = values['total'] ?? 0;
-                  final height = maxAmount == 0 ? 8.0 :
-                    (130.0 * totalAmount / maxAmount).clamp(8.0, 130.0).toDouble();
-                  return SizedBox(width: 104, child: Column(children: [
+                  return SizedBox(width: 112, child: Column(children: [
                     Text(money.format(totalAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
-                    PrismBar(height: height, parts: [
-                      ((values['expenses'] ?? 0) - (values['fuel'] ?? 0), amColor),
-                      (values['fuel'] ?? 0, Colors.deepOrange),
-                      (values['maintenance'] ?? 0, Colors.green),
-                    ]),
+                    FuelTank(
+                      level: maxAmount == 0 ? 0 : totalAmount / maxAmount,
+                      outline: amColor,
+                      parts: [
+                        ((values['expenses'] ?? 0) - (values['fuel'] ?? 0), amColor),
+                        (values['fuel'] ?? 0, Colors.deepOrange),
+                        (values['maintenance'] ?? 0, Colors.green),
+                      ],
+                    ),
                     const SizedBox(height: 5),
                     Text(monthLabel(DateTime.parse('${entry.key}-01')),
     style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 7),
-                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 12, color: amColor)),
+                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: TextStyle(fontSize: 12, color: amColor)),
                     Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
                     Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.green)),
                   ]));
                 }).toList(),
               )),
               const SizedBox(height: 4),
-              const Text('الإجمالي والمصاريف والوقود والصيانة لكل شهر • اختر شهرين أو أكثر',
-                style: TextStyle(fontSize: 13, color: Colors.black54)),
+              Text('الإجمالي والمصاريف والوقود والصيانة لكل شهر • اختر شهرين أو أكثر',
+                style: TextStyle(fontSize: 13, color: mutedColor)),
             ],
           ],
         ))),
@@ -2262,7 +2319,7 @@ if (v == 'guide') showUsageGuide();
               child: Wrap(children: [
                 ListTile(leading: const Icon(Icons.key), title: const Text('الاشتراك'),
                   onTap: () { Navigator.pop(ctx); showSubscription(); }),
-                ListTile(leading: const Icon(Icons.settings), title: const Text('الإعدادات (العملة)'),
+                ListTile(leading: const Icon(Icons.settings), title: const Text('الإعدادات'),
                   onTap: () { Navigator.pop(ctx); showSettings(); }),
                 ListTile(leading: const Icon(Icons.file_download), title: const Text('تصدير Excel'),
                   onTap: () { Navigator.pop(ctx); exportExcel(); }),
@@ -2293,9 +2350,9 @@ void dispose() {
   super.dispose();
 }
   Widget _odometerValue(String label, String value) => Column(children: [
-    Text(label, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+    Text(label, style: TextStyle(color: mutedColor, fontSize: 12)),
     const SizedBox(height: 4),
-    Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: amColor)),
+    Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: amColor)),
   ]);
 }
 
@@ -2687,7 +2744,7 @@ onChanged: (v) {
                         ),
                         Text(
                           '${widget.money.format(sum)} ل.س',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: amColor,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -2708,7 +2765,7 @@ onChanged: (v) {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text('ملخص الوقود - ${monthLabel(selectedMonth)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: amColor)),
+                              style: TextStyle(fontWeight: FontWeight.bold, color: amColor)),
                           const SizedBox(height: 6),
                           Text('إجمالي الليترات: ${monthlyFuelLiters.toStringAsFixed(2)} ليتر'),
                           Text('إجمالي المدفوع: ${widget.money.format(monthlyFuelAmount)} ل.س'),
@@ -2785,7 +2842,7 @@ onChanged: (v) {
                         child: ListTile(
                           leading: CircleAvatar(
                             backgroundColor: r.maintenance
-                                ? const Color(0xFFFFF1DF)
+                                ? pale(const Color(0xFFFFF1DF))
                                 : amPale,
                             child: Icon(
                               r.maintenance
@@ -2819,7 +2876,7 @@ onChanged: (v) {
                                 FittedBox(
                                   child: Text(
                                     '${widget.money.format(r.amount)} ل.س',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: amColor,
                                     ),
