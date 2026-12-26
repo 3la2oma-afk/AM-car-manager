@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'currency.dart';
 import 'guide.dart';
 import 'license.dart';
+import 'prism.dart';
 import 'reminders.dart';
 
 const Color amColor = Color(0xFF1769AA);
@@ -2199,18 +2200,21 @@ if (v == 'guide') showUsageGuide();
                   
                   final values = entry.value;
                   final totalAmount = values['total'] ?? 0;
-                  final height = maxAmount == 0 ? 5.0 :
-                    (100.0 * totalAmount / maxAmount).clamp(5.0, 100.0).toDouble();
+                  final height = maxAmount == 0 ? 8.0 :
+                    (130.0 * totalAmount / maxAmount).clamp(8.0, 130.0).toDouble();
                   return SizedBox(width: 104, child: Column(children: [
                     Text(money.format(totalAmount), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 5),
-                    Container(height: height, width: 30,
-                      decoration: BoxDecoration(color: amColor, borderRadius: BorderRadius.circular(6))),
+                    PrismBar(height: height, parts: [
+                      ((values['expenses'] ?? 0) - (values['fuel'] ?? 0), amColor),
+                      (values['fuel'] ?? 0, Colors.deepOrange),
+                      (values['maintenance'] ?? 0, Colors.green),
+                    ]),
                     const SizedBox(height: 5),
                     Text(monthLabel(DateTime.parse('${entry.key}-01')),
     style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 7),
-                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 12)),
+                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: const TextStyle(fontSize: 12, color: amColor)),
                     Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
                     Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.green)),
                   ]));
