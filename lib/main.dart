@@ -121,7 +121,7 @@ class _SplashPageState extends State<SplashPage> {
   void initState() {
     super.initState();
 
-    Future.delayed(const Duration(milliseconds: 1500), () {
+    Future.delayed(const Duration(seconds: 4), () {
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
@@ -159,15 +159,8 @@ class _SplashPageState extends State<SplashPage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(36),
-                  ),
-                  child: Image.asset(logoAsset,
-                      width: 180, height: 180, fit: BoxFit.contain),
-                ),
+                Image.asset('logo_splash.png',
+                    width: 250, fit: BoxFit.contain),
                 const SizedBox(height: 24),
                 const Text(
                   'A.M Car Manager',
@@ -804,17 +797,27 @@ Future<void> silenceOilAlert() async {
         ],
       ),
     );
-    if (choice == null || choice == newCurrency || !mounted) return;
+    if (choice == null || !mounted) return;
+    final hasRecords = expenses.isNotEmpty || maintenanceRecords.isNotEmpty;
+    if (!hasRecords && choice == newCurrency) return;
 
     var convert = false;
-    if (expenses.isNotEmpty || maintenanceRecords.isNotEmpty) {
+    if (hasRecords) {
+      final sample = ((expenses.isNotEmpty ? expenses : maintenanceRecords)
+              .first['amount'] as num?) ??
+          0;
+      final converted = cleanAmount(
+          choice ? sample / oldPerNew : (sample * oldPerNew).toDouble());
+      final example =
+          'مثال من سجلك: ${money.format(sample)} تصبح ${money.format(converted)}';
       final answer = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('المبالغ المسجلة سابقاً'),
-          content: Text(choice
+          content: Text('${choice
               ? 'هل تريد تحويلها إلى الليرة الجديدة (القسمة على $oldPerNew)؟'
-              : 'هل تريد تحويلها إلى الليرة القديمة (الضرب بـ $oldPerNew)؟'),
+              : 'هل تريد تحويلها إلى الليرة القديمة (الضرب بـ $oldPerNew)؟'}'
+              '\n\n$example'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
