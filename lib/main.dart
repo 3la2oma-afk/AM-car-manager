@@ -31,6 +31,17 @@ const List<String> expenseCategories = [
   'أخرى',
 ];
 
+// يقبل الأرقام العربية والفارسية وفواصل الآلاف.
+int? parseNumber(String text) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  var t = text;
+  for (var i = 0; i < 10; i++) {
+    t = t.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+  }
+  return int.tryParse(t.replaceAll(RegExp(r'[\s,،٬]'), ''));
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AMApp());
@@ -150,13 +161,19 @@ class _HomePageState extends State<HomePage> {
       final raw = prefs!.getString('expenses');
 
       if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-
-        if (decoded is List) {
-          expenses = decoded
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
+        try {
+          expenses = (jsonDecode(raw) as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
               .toList();
+        } catch (e) {
+          // نحفظ البيانات الأصلية جانباً قبل أي حفظ جديد.
+          await prefs!.setString(
+            'recovery_${DateTime.now().millisecondsSinceEpoch}',
+            raw,
+          );
+          loadError =
+              'تعذر قراءة المصاريف. حُفظت نسخة من البيانات الأصلية، '
+              'وتُرفق مع النسخة الاحتياطية.';
         }
       }
     } catch (e) {
@@ -291,8 +308,8 @@ class _HomePageState extends State<HomePage> {
     );
 
     if (result == true && mounted) {
-      final c = int.tryParse(current.text.trim());
-      final n = int.tryParse(next.text.trim());
+      final c = parseNumber(current.text);
+      final n = parseNumber(next.text);
 
       if (c == null || n == null || c < 0 || n < 0) {
         message('يرجى إدخال أرقام صحيحة');
@@ -428,10 +445,10 @@ class _HomePageState extends State<HomePage> {
             ),
             FilledButton(
               onPressed: () {
-                final value = int.tryParse(amount.text.trim());
+                final value = parseNumber(amount.text);
                 final kmText = km.text.trim();
                 final kmValue =
-                    kmText.isEmpty ? null : int.tryParse(kmText);
+                    kmText.isEmpty ? null : parseNumber(kmText);
 
                 if (value == null ||
                     value <= 0 ||
@@ -663,6 +680,10 @@ String generateFileName(String prefix, String extension) {
       'currentKm': currentKm,
       'nextOilKm': nextOilKm,
       'expenses': expenses,
+      'recovery': [
+        for (final k in prefs?.getKeys() ?? <String>{})
+          if (k.startsWith('recovery_')) prefs!.getString(k),
+      ],
     };
   }
 
@@ -733,17 +754,52 @@ String generateFileName(String prefix, String extension) {
         await File(picked.files.single.path!).readAsString(),
       ) as Map<String, dynamic>;
 
-      final restoredExpenses = (data['expenses'] as List? ?? [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
+      if (data['expenses'] is! List) {
+        message('الملف ليس نسخة احتياطية صالحة');
+        return;
+      }
+
+      final restoredExpenses = (data['expenses'] as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
 
+      if (restoredExpenses.any((e) =>
+          e['amount'] is! num ||
+          DateTime.tryParse('${e['date'] ?? ''}') == null)) {
+        message('النسخة تحتوي بيانات تالفة، لم يتغير شيء');
+        return;
+      }
+
       if (!mounted) return;
+
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dctx) => AlertDialog(
+          title: const Text('استعادة نسخة'),
+          content: Text(
+            'ستُستبدل البيانات الحالية (${expenses.length} مصروف) '
+            'ببيانات النسخة (${restoredExpenses.length} مصروف). متابعة؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dctx, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dctx, true),
+              child: const Text('استعادة'),
+            ),
+          ],
+        ),
+      );
+
+      if (yes != true || !mounted) return;
 
       setState(() {
         carType = data['carType'] ?? '';
         plate = data['plate'] ?? '';
-        photoPath = data['photoPath'] ?? '';
+        final restoredPhoto = '${data['photoPath'] ?? ''}';
+        if (File(restoredPhoto).existsSync()) photoPath = restoredPhoto;
 
         currentKm =
             (data['currentKm'] as num?)?.toInt() ?? 0;
@@ -769,6 +825,8 @@ String generateFileName(String prefix, String extension) {
     try {
       final book = Excel.createExcel();
       final sheet = book['المصاريف'];
+      book.setDefaultSheet('المصاريف');
+      book.delete('Sheet1');
 
       sheet.appendRow([
         TextCellValue('التاريخ'),
@@ -786,8 +844,8 @@ String generateFileName(String prefix, String extension) {
             d == null ? '' : dateFormat.format(d),
           ),
           TextCellValue('${e['category'] ?? ''}'),
-          TextCellValue('${e['amount'] ?? 0}'),
-          TextCellValue('${e['km'] ?? ''}'),
+          IntCellValue((e['amount'] as num?)?.toInt() ?? 0),
+          e['km'] is num ? IntCellValue((e['km'] as num).toInt()) : null,
           TextCellValue('${e['notes'] ?? ''}'),
         ]);
       }
