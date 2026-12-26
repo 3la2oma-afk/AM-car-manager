@@ -42,6 +42,23 @@ const List<String> maintenanceTypes = [
   'أخرى',
 ];
 
+// يحوّل الأرقام العربية والفارسية ويزيل فواصل الآلاف.
+String normalizeDigits(String text) {
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  var t = text;
+  for (var i = 0; i < 10; i++) {
+    t = t.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+  }
+  return t.replaceAll('٫', '.').replaceAll('٬', '').trim();
+}
+
+int? parseInteger(String text) => int.tryParse(
+    normalizeDigits(text).replaceAll(RegExp(r'[\s,،]'), ''));
+
+double? parseDecimal(String text) => double.tryParse(
+    normalizeDigits(text).replaceAll('،', '.').replaceAll(',', '.'));
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const AMApp());
@@ -314,23 +331,8 @@ void initState() {
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
       oilAlertMuted = false;
 
-      final raw = prefs!.getString('expenses');
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          expenses = decoded.whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e)).toList();
-        }
-      }
-
-      final maintenanceRaw = prefs!.getString('maintenanceRecords');
-      if (maintenanceRaw != null && maintenanceRaw.isNotEmpty) {
-        final decoded = jsonDecode(maintenanceRaw);
-        if (decoded is List) {
-          maintenanceRecords = decoded.whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e)).toList();
-        }
-      }
+      expenses = await _readList('expenses');
+      maintenanceRecords = await _readList('maintenanceRecords');
     } catch (e) {
       loadError = 'تعذر قراءة بعض البيانات: $e';
     }
@@ -343,6 +345,24 @@ void initState() {
       loading = false;
     });
     _checkOilAlert();
+  }
+
+  Future<List<Map<String, dynamic>>> _readList(String key) async {
+    final raw = prefs!.getString(key);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return (jsonDecode(raw) as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    } catch (_) {
+      await prefs!.setString(
+        'recovery_${key}_${DateTime.now().millisecondsSinceEpoch}',
+        raw,
+      );
+      loadError = 'تعذرت قراءة بعض السجلات. حُفظت البيانات الأصلية '
+          'وتُرفق مع النسخة الاحتياطية.';
+      return [];
+    }
   }
 
   Future<void> saveData() async {
@@ -630,8 +650,8 @@ Future<void> silenceOilAlert() async {
       ),
     );
     if (result == true && mounted) {
-      final c = int.tryParse(current.text.trim());
-      final n = int.tryParse(next.text.trim());
+      final c = parseInteger(current.text);
+      final n = parseInteger(next.text);
       if (c == null || n == null || c < 0 || n < 0) {
         message('يرجى إدخال أرقام صحيحة');
       } else {
@@ -702,8 +722,8 @@ Future<void> silenceOilAlert() async {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'كمية الوقود (ليتر)'),
               onChanged: (_) {
-                final l = double.tryParse(liters.text.trim().replaceAll(',', '.'));
-                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+                final l = parseDecimal(liters.text);
+                final p = parseDecimal(literPrice.text);
                 if (l != null && l > 0 && p != null && p > 0) {
                   amount.text = (l * p).round().toString();
                   refresh(() {});
@@ -716,9 +736,9 @@ Future<void> silenceOilAlert() async {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'سعر الليتر بالليرة السورية'),
               onChanged: (_) {
-                final l = double.tryParse(liters.text.trim().replaceAll(',', '.'));
-                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
-                final a = double.tryParse(amount.text.trim().replaceAll(',', '.'));
+                final l = parseDecimal(liters.text);
+                final p = parseDecimal(literPrice.text);
+                final a = parseDecimal(amount.text);
                 if (l != null && l > 0 && p != null && p > 0) {
                   amount.text = (l * p).round().toString();
                 } else if (a != null && a > 0 && p != null && p > 0) {
@@ -733,8 +753,8 @@ Future<void> silenceOilAlert() async {
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'إجمالي سعر الوقود بالليرة السورية'),
               onChanged: (_) {
-                final a = double.tryParse(amount.text.trim().replaceAll(',', '.'));
-                final p = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+                final a = parseDecimal(amount.text);
+                final p = parseDecimal(literPrice.text);
                 if (a != null && a > 0 && p != null && p > 0) {
                   liters.text = (a / p).toStringAsFixed(2);
                   refresh(() {});
@@ -761,11 +781,11 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final value = int.tryParse(amount.text.trim());
+            final value = parseInteger(amount.text);
             final kmText = km.text.trim();
-            final kmValue = kmText.isEmpty ? null : int.tryParse(kmText);
-            final fuelLiters = double.tryParse(liters.text.trim().replaceAll(',', '.'));
-            final fuelPrice = double.tryParse(literPrice.text.trim().replaceAll(',', '.'));
+            final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
+            final fuelLiters = parseDecimal(liters.text);
+            final fuelPrice = parseDecimal(literPrice.text);
             if (value == null || value <= 0 || (kmText.isNotEmpty && (kmValue == null || kmValue < 0))) {
               message('تحقق من المبلغ وقراءة العداد');
               return;
@@ -857,9 +877,9 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final value = int.tryParse(amount.text.trim());
+            final value = parseInteger(amount.text);
             final kmText = km.text.trim();
-            final kmValue = kmText.isEmpty ? null : int.tryParse(kmText);
+            final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
             if (value == null || value <= 0 || (kmText.isNotEmpty && (kmValue == null || kmValue < 0))) {
               message('تحقق من التكلفة وقراءة العداد');
               return;
@@ -1059,6 +1079,10 @@ Future<void> silenceOilAlert() async {
       'oilAlertMuted': oilAlertMuted,
       'expenses': expenses,
       'maintenanceRecords': maintenanceRecords,
+      'recovery': [
+        for (final k in prefs?.getKeys() ?? <String>{})
+          if (k.startsWith('recovery_')) prefs!.getString(k),
+      ],
     };
   }
 
@@ -1399,11 +1423,19 @@ Future<void> restore() async {
   }
 }
 
+CellValue? _numberCell(Object? value) {
+  if (value is int) return IntCellValue(value);
+  if (value is double) return DoubleCellValue(value);
+  return null;
+}
+
 Future<void> exportExcel() async {
   try {
     final book = Excel.createExcel();
 
     final expenseSheet = book['المصاريف'];
+    book.setDefaultSheet('المصاريف');
+    book.delete('Sheet1');
     expenseSheet.appendRow([
       TextCellValue('التاريخ'),
       TextCellValue('الفئة'),
@@ -1419,10 +1451,10 @@ Future<void> exportExcel() async {
       expenseSheet.appendRow([
         TextCellValue(d == null ? '' : dateFormat.format(d)),
         TextCellValue('${e['category'] ?? ''}'),
-        TextCellValue('${e['amount'] ?? 0}'),
-        TextCellValue('${e['liters'] ?? ''}'),
-        TextCellValue('${e['literPrice'] ?? ''}'),
-        TextCellValue('${e['km'] ?? ''}'),
+        _numberCell(e['amount']),
+        _numberCell(e['liters']),
+        _numberCell(e['literPrice']),
+        _numberCell(e['km']),
         TextCellValue('${e['notes'] ?? ''}'),
       ]);
     }
@@ -1441,8 +1473,8 @@ Future<void> exportExcel() async {
       maintenanceSheet.appendRow([
         TextCellValue(d == null ? '' : dateFormat.format(d)),
         TextCellValue('${e['type'] ?? ''}'),
-        TextCellValue('${e['amount'] ?? 0}'),
-        TextCellValue('${e['km'] ?? ''}'),
+        _numberCell(e['amount']),
+        _numberCell(e['km']),
         TextCellValue('${e['notes'] ?? ''}'),
       ]);
     }
