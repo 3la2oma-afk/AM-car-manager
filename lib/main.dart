@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'currency.dart';
 import 'guide.dart';
 import 'license.dart';
+import 'odometer.dart';
 import 'prism.dart';
 import 'reminders.dart';
 
@@ -228,6 +229,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String plate = '';
   String photoPath = '';
   int currentKm = 0;
+  int? manualKm;
+  List<int> _savedKms = [];
   int nextOilKm = 5000;
   String oilAlertSoundPath = '';
 
@@ -375,6 +378,8 @@ void initState() {
 
     try {
       prefs ??= await SharedPreferences.getInstance();
+      manualKm = prefs!.getInt('manualKm');
+      _savedKms = recordKms([...expenses, ...maintenanceRecords]);
       license = await License.load(prefs!);
       await license!.noteRecords(expenses.length + maintenanceRecords.length);
     } catch (e) {
@@ -428,6 +433,16 @@ void initState() {
 
   Future<void> saveData() async {
     prefs ??= await SharedPreferences.getInstance();
+    final kms = recordKms([...expenses, ...maintenanceRecords]);
+    final km = rollbackOdometer(
+        current: currentKm, before: _savedKms, after: kms, manual: manualKm);
+    _savedKms = kms;
+    if (km != currentKm) {
+      currentKm = km;
+      _oilAlertPlayed = false;
+      if (mounted) setState(() {});
+    }
+    if (manualKm != null) await prefs!.setInt('manualKm', manualKm!);
     await prefs!.setString('carType', carType);
     await prefs!.setString('plate', plate);
     await prefs!.setString('photoPath', photoPath);
@@ -671,6 +686,7 @@ Future<void> silenceOilAlert() async {
       } else {
         setState(() {
           currentKm = c;
+          manualKm = c;
           nextOilKm = n;
           _oilAlertPlayed = false;
           oilAlertMuted = false;
@@ -982,6 +998,7 @@ Future<void> silenceOilAlert() async {
           expenses[editIndex] = result;
         }
         if (enteredKm != null && enteredKm > currentKm) {
+  manualKm ??= currentKm;
   currentKm = enteredKm;
   _oilAlertPlayed = false;
 }
@@ -1064,6 +1081,7 @@ Future<void> silenceOilAlert() async {
           maintenanceRecords[editIndex] = result;
         }
         if (enteredKm != null && enteredKm > currentKm) {
+  manualKm ??= currentKm;
   currentKm = enteredKm;
   _oilAlertPlayed = false;
 }
@@ -1562,6 +1580,9 @@ Future<void> restore() async {
     });
 
     createdPhotoPath = null;
+    manualKm = null;
+    await store.remove('manualKm');
+    _savedKms = recordKms([...expenses, ...maintenanceRecords]);
     final currency = data['currency'];
     if (currency == 'new' || currency == 'old') {
       await store.setString('currency', currency as String);
