@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'currency.dart';
+import 'database.dart';
 import 'guide.dart';
 import 'license.dart';
 import 'odometer.dart';
@@ -329,8 +330,7 @@ void initState() {
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
       oilAlertMuted = false;
 
-      expenses = await _readList('expenses');
-      maintenanceRecords = await _readList('maintenanceRecords');
+      await _loadRecords();
     } catch (e) {
       loadError = 'تعذر قراءة بعض البيانات: $e';
     }
@@ -354,6 +354,22 @@ void initState() {
     });
     _checkOilAlert();
     unawaited(_startReminders());
+  }
+
+  /// لا نكتب فوق السجلات إن لم نستطع قراءتها.
+  bool _recordsReady = false;
+
+  Future<void> _loadRecords() async {
+    if (await RecordStore.isFilled()) {
+      expenses = await RecordStore.load(maintenance: false);
+      maintenanceRecords = await RecordStore.load(maintenance: true);
+    } else {
+      // أول تشغيل بعد التحديث: ننقل السجلات القديمة ونُبقي أصلها.
+      expenses = await _readList('expenses');
+      maintenanceRecords = await _readList('maintenanceRecords');
+      await RecordStore.save(expenses, maintenanceRecords);
+    }
+    _recordsReady = true;
   }
 
   Future<List<Map<String, dynamic>>> _readList(String key) async {
@@ -409,8 +425,13 @@ void initState() {
     await prefs!.setInt('nextOilKm', nextOilKm);
     await prefs!.setBool('oilAlertMuted', oilAlertMuted);
     await prefs!.setString('oilAlertSoundPath', oilAlertSoundPath);
-    await prefs!.setString('expenses', jsonEncode(expenses));
-    await prefs!.setString('maintenanceRecords', jsonEncode(maintenanceRecords));
+    if (_recordsReady) {
+      try {
+        await RecordStore.save(expenses, maintenanceRecords);
+      } catch (e) {
+        message('تعذر حفظ السجلات: $e');
+      }
+    }
     await license?.noteRecords(expenses.length + maintenanceRecords.length);
     await Reminders.sync(oilDue: _oilDue);
   }
@@ -686,6 +707,10 @@ Future<void> silenceOilAlert() async {
         
 
   bool _canWrite({required bool editing}) {
+    if (!_recordsReady) {
+      message('تعذر فتح قاعدة البيانات، أعد تشغيل التطبيق');
+      return false;
+    }
     if (license?.canWrite(editing: editing) ?? false) return true;
     showSubscription();
     return false;
@@ -1573,8 +1598,6 @@ Future<void> restore() async {
     final oldCurrentKm = currentKm;
     final oldNextOilKm = nextOilKm;
     final oldOilAlertMuted = oilAlertMuted;
-    final oldExpenses = jsonEncode(expenses);
-    final oldMaintenance = jsonEncode(maintenanceRecords);
 
     try {
       if (!await store.setString(
@@ -1593,17 +1616,13 @@ Future<void> restore() async {
           !await store.setBool(
             'oilAlertMuted',
             data['oilAlertMuted'] as bool? ?? false,
-          ) ||
-          !await store.setString(
-            'expenses',
-            jsonEncode(restoredExpenses),
-          ) ||
-          !await store.setString(
-            'maintenanceRecords',
-            jsonEncode(restoredMaintenance),
           )) {
         throw StateError('تعذر حفظ جميع بيانات النسخة');
       }
+
+      // آخر خطوة: معاملة واحدة، فإن فشلت بقيت السجلات القديمة كما هي.
+      await RecordStore.save(restoredExpenses, restoredMaintenance);
+      _recordsReady = true;
     } catch (saveError) {
       try {
         final results = await Future.wait<bool>([
@@ -1613,8 +1632,6 @@ Future<void> restore() async {
           store.setInt('currentKm', oldCurrentKm),
           store.setInt('nextOilKm', oldNextOilKm),
           store.setBool('oilAlertMuted', oldOilAlertMuted),
-          store.setString('expenses', oldExpenses),
-          store.setString('maintenanceRecords', oldMaintenance),
         ]);
 
         if (results.any((result) => !result)) {

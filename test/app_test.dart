@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:am_car_manager/database.dart';
 import 'package:am_car_manager/main.dart';
 import 'package:am_car_manager/splash.dart';
 import 'package:am_car_manager/theme.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// يتجاهل غياب إضافات أندرويد فقط؛ أي خطأ آخر يُفشل الاختبار.
 void ignoreMissingPlugins() {
@@ -66,9 +68,13 @@ void main() {
           .then((b) => ByteData.view(b.buffer)));
     }
     await loader.load();
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    RecordStore.testPath = inMemoryDatabasePath;
   });
 
-  setUp(() {
+  setUp(() async {
+    await RecordStore.close();
     final now = DateTime.now().toIso8601String();
     SharedPreferences.setMockInitialValues({
       'currentKm': 1000,
@@ -106,9 +112,9 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
     await settle(tester);
 
-    var prefs = await SharedPreferences.getInstance();
-    var saved = jsonDecode(prefs.getString('expenses')!) as List;
-    expect(saved.first['amount'], 10000);
+    final saved = await RecordStore.load(maintenance: false);
+    expect(saved.single['amount'], 10000);
+    expect(saved.single['liters'], 10);
 
     await tester.tap(find.text('إضافة صيانة'));
     await settle(tester);
@@ -116,7 +122,7 @@ void main() {
         find.widgetWithText(TextField, 'التكلفة بالليرة الجديدة'), '700');
     await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
     await settle(tester);
-    prefs = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('nextOilKm'), 6000);
 
     // القيد الثالث في التجربة يطلب الاشتراك.
@@ -141,5 +147,15 @@ void main() {
     await tester.tap(find.text('المزيد'));
     await settle(tester);
     expect(find.text('دليل المستخدم'), findsOneWidget);
+  });
+
+  testWidgets('records from the old version move into the database',
+      (tester) async {
+    ignoreMissingPlugins();
+    phone(tester, 640);
+    await openHome(tester);
+    final moved = await tester.runAsync(
+        () => RecordStore.load(maintenance: false));
+    expect(moved!.single['amount'], 50000);
   });
 }
