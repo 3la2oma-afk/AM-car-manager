@@ -167,7 +167,9 @@ void main() {
     ignoreMissingPlugins();
     phone(tester, 2200);
     await openHome(tester);
-    await tester.tap(find.byIcon(Icons.more_vert).last);
+    // قائمة السجل نفسه، لا قائمة الشريط العلوي.
+    await tester.tap(find.descendant(
+        of: find.byType(ListTile), matching: find.byIcon(Icons.more_vert)));
     await settle(tester);
     await tester.tap(find.text('حذف').last);
     await settle(tester);
