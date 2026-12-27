@@ -91,6 +91,7 @@ void main() {
 
   testWidgets('home, adding fuel and oil change, records', (tester) async {
     ignoreMissingPlugins();
+    SharedPreferences.setMockInitialValues({'currentKm': 1000, 'nextOilKm': 1200});
     phone(tester, 2200);
     await openHome(tester);
     expect(find.text('تعبئة الوقود'), findsOneWidget);
@@ -117,6 +118,13 @@ void main() {
     await settle(tester);
     prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt('nextOilKm'), 6000);
+
+    // القيد الثالث في التجربة يطلب الاشتراك.
+    await tester.tap(find.text('تعبئة وقود'));
+    await settle(tester);
+    expect(find.text('الاشتراك'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'إغلاق'));
+    await settle(tester);
 
     await tester.tap(find.text('عرض جميع السجلات'));
     await settle(tester);
