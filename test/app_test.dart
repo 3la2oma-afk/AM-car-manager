@@ -184,6 +184,32 @@ void main() {
     expect(saved!.single['amount'], 50000);
   });
 
+  testWidgets('choosing the same currency again never converts',
+      (tester) async {
+    ignoreMissingPlugins();
+    phone(tester, 2200);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('currency', 'new');
+    await openHome(tester);
+    await tester.tap(find.text('المزيد'));
+    await settle(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await settle(tester);
+    await tester.tap(find.text('العملة'));
+    await settle(tester);
+    await tester.tap(find.text('الليرة الجديدة'));
+    await settle(tester);
+    expect(find.text('المبالغ المسجلة سابقاً'), findsNothing);
+  });
+
+  testWidgets('small phone with large font does not overflow', (tester) async {
+    ignoreMissingPlugins();
+    phone(tester, 2600);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openHome(tester);
+  });
+
   test('refuses impossible numbers', () {
     expect(parseDecimal('Infinity'), isNull);
     expect(parseDecimal('NaN'), isNull);

@@ -13,7 +13,7 @@ class Reminders {
   static Future<void> init() async {
     try {
       await _plugin.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_am'),
       ));
       _ready = true;
       await _plugin

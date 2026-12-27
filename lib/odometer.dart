@@ -24,8 +24,13 @@ List<int> recordKms(List<Map<String, dynamic>> records) => [
 const String oilChangeType = 'تغيير زيت';
 
 /// موعد الزيت بعد تسجيل تغيير جديد، أو null إن كان القيد قديماً.
-int? nextOilAfterChange({required int current, int? km, required int every}) {
-  if (km != null && km < current) return null;
+int? nextOilAfterChange(
+    {required int current, int? km, required int every, int? lastOilKm}) {
+  // قديم: هناك تغيير أحدث منه، أو أن موعده التالي قد مضى أصلاً.
+  if (km != null &&
+      ((lastOilKm != null && km < lastOilKm) || km + every <= current)) {
+    return null;
+  }
   return (km ?? current) + every;
 }
 

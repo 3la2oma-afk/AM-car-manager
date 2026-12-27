@@ -26,7 +26,13 @@ void main() {
   test('a new oil change moves the next one, an old entry does not', () {
     expect(nextOilAfterChange(current: 1000, km: 1200, every: 5000), 6200);
     expect(nextOilAfterChange(current: 1000, every: 5000), 6000);
-    expect(nextOilAfterChange(current: 1000, km: 800, every: 5000), isNull);
+    // سُجل الوقود بعداد أحدث قبل تسجيل تغيير الزيت.
+    expect(nextOilAfterChange(current: 50300, km: 50000, every: 5000), 55000);
+    expect(nextOilAfterChange(current: 50300, km: 10000, every: 5000), isNull);
+    expect(
+        nextOilAfterChange(
+            current: 50300, km: 48000, every: 5000, lastOilKm: 50000),
+        isNull);
   });
 
   test('deleting the oil change restores the earlier date', () {

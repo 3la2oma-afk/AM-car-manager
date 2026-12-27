@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -28,7 +29,7 @@ import 'splash.dart';
 const String logoAsset = '1797995880145.png';
 
 /// يطابق رقم الإصدار في pubspec.yaml.
-const String appVersion = '2.3.1';
+const String appVersion = '2.4.0';
 
 const String fuelCategory = 'وقود السيارة';
 
@@ -360,8 +361,6 @@ void initState() {
     if (!mounted) return;
     setState(() {
       selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
-      final months = availableMonths;
-      comparisonMonths = months.take(3).toList();
       loading = false;
     });
     _checkOilAlert();
@@ -419,7 +418,8 @@ void initState() {
   }
 
   /// [records] خطأ عندما تتغير الإعدادات فقط، فلا نعيد كتابة السجلات.
-  Future<void> saveData({bool records = true}) async {
+  /// يعيد false إن لم تُكتب السجلات، فلا نعرض رسالة نجاح.
+  Future<bool> saveData({bool records = true}) async {
     prefs ??= await SharedPreferences.getInstance();
     final kms = recordKms([...expenses, ...maintenanceRecords]);
     final km = rollbackOdometer(
@@ -442,11 +442,13 @@ void initState() {
       try {
         await RecordStore.save(expenses, maintenanceRecords);
       } catch (e) {
-        message('تعذر حفظ السجلات: $e');
+        message('تعذر حفظ السجلات، لا تغلق التطبيق وأعد المحاولة: $e');
+        return false;
       }
     }
     await license?.noteRecords(expenses.length + maintenanceRecords.length);
     await Reminders.sync(oilDue: _oilDue);
+    return true;
   }
 
   /// النافذة ما زالت تُغلق بحركتها، فلا نتخلص من حقولها فوراً.
@@ -653,6 +655,7 @@ Future<void> silenceOilAlert() async {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('بيانات السيارة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: type, decoration: const InputDecoration(labelText: 'نوع السيارة')),
@@ -682,6 +685,7 @@ Future<void> silenceOilAlert() async {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('عداد السيارة والزيت'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: current, keyboardType: TextInputType.number,
@@ -761,7 +765,10 @@ Future<void> silenceOilAlert() async {
         ? 'نسخة تجريبية: متبقي ${lic.trialLeft} من $trialRecords قيود. '
             'اشترك لإضافة قيود بلا حدود.'
         : !lic.active
-            ? 'انتهى الاشتراك. يمكنك عرض بياناتك وتصديرها.'
+            ? (lic.clockWentBack
+                ? 'تاريخ الهاتف أقدم مما سُجل سابقاً. صحّح التاريخ، '
+                    'وإن كان صحيحاً فاطلب رمزاً جديداً من البائع.'
+                : 'انتهى الاشتراك. يمكنك عرض بياناتك وتصديرها.')
             : 'اشتراكك صالح حتى ${dateFormat.format(expiry)} '
                 '(${lic.daysLeft} يوم)';
     await showDialog<void>(
@@ -804,7 +811,7 @@ Future<void> silenceOilAlert() async {
               final ok = await lic.activate(code.text);
               if (!ctx.mounted) return;
               if (!ok) {
-                message('الرمز غير صحيح أو منتهٍ أو لجهاز آخر');
+                message('الرمز غير صحيح أو منتهٍ أو لجهاز آخر أو أقدم من اشتراكك');
                 return;
               }
               Navigator.pop(ctx);
@@ -901,7 +908,9 @@ Future<void> silenceOilAlert() async {
     );
     if (choice == null || !mounted) return;
     final hasRecords = expenses.isNotEmpty || maintenanceRecords.isNotEmpty;
-    if (!hasRecords && choice == newCurrency) return;
+    // اختيار العملة الحالية مرة ثانية لا يعرض التحويل.
+    final chosenBefore = prefs?.getString('currency') != null;
+    if (choice == newCurrency && (!hasRecords || chosenBefore)) return;
 
     var convert = false;
     if (hasRecords) {
@@ -940,6 +949,9 @@ Future<void> silenceOilAlert() async {
       convert = answer;
     }
 
+    final oldExpenses = [for (final r in expenses) {...r}];
+    final oldMaintenance = [for (final r in maintenanceRecords) {...r}];
+    final oldCurrency = newCurrency;
     setState(() {
       if (convert) {
         convertRecords(expenses, toNew: choice);
@@ -947,9 +959,19 @@ Future<void> silenceOilAlert() async {
       }
       newCurrency = choice;
     });
+    // السجلات أولاً ثم اسم العملة، فلا يختلفان إن فشل الحفظ.
+    if (!await saveData()) {
+      if (mounted) {
+        setState(() {
+          expenses = oldExpenses;
+          maintenanceRecords = oldMaintenance;
+          newCurrency = oldCurrency;
+        });
+      }
+      return;
+    }
     prefs ??= await SharedPreferences.getInstance();
     await prefs!.setString('currency', choice ? 'new' : 'old');
-    await saveData();
     message('العملة الآن: $currencyShort');
   }
 
@@ -1099,7 +1121,7 @@ Future<void> silenceOilAlert() async {
         final d = DateTime.parse(result['date'] as String);
         selectedMonth = DateTime(d.year, d.month);
       });
-      await saveData();
+      if (!await saveData()) return;
       _checkOilAlert();
       message(fuelEntry
           ? (old == null ? 'تمت إضافة تعبئة الوقود' : 'تم تعديل تعبئة الوقود')
@@ -1135,7 +1157,7 @@ Future<void> silenceOilAlert() async {
             items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: (v) { if (v != null) refresh(() => type = v); },
           ),
-          if (old == null && type == oilChangeType) ...[
+          if (type == oilChangeType && (old == null || oldType != oilChangeType)) ...[
             const SizedBox(height: 12),
             TextField(controller: interval, keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
@@ -1168,7 +1190,8 @@ Future<void> silenceOilAlert() async {
               return;
             }
             final every = parseInteger(interval.text);
-            final newOil = old == null && type == oilChangeType;
+            final newOil = type == oilChangeType &&
+                (old == null || oldType != oilChangeType);
             if (newOil && (every == null || every <= 0)) {
               message('أدخل عدد الكيلومترات حتى الزيت القادم');
               return;
@@ -1188,12 +1211,26 @@ Future<void> silenceOilAlert() async {
       )),
     );
 
+    var oilIgnored = false;
     if (result != null && mounted) {
       final enteredKm = result['km'] as int?;
       final every = result.remove('oilEvery') as int?;
       if (every != null) {
+        // أعلى عداد في قيود الزيت الأخرى.
+        int? lastOilKm;
+        for (var i = 0; i < maintenanceRecords.length; i++) {
+          final r = maintenanceRecords[i];
+          final k = r['km'];
+          if (i != editIndex && r['type'] == oilChangeType && k is num) {
+            if (lastOilKm == null || k > lastOilKm) lastOilKm = k.toInt();
+          }
+        }
         final next = nextOilAfterChange(
-            current: currentKm, km: enteredKm, every: every);
+            current: currentKm,
+            km: enteredKm,
+            every: every,
+            lastOilKm: lastOilKm);
+        oilIgnored = next == null;
         if (next != null) {
           result['prevNextOil'] = nextOilKm;
           result['nextOil'] = next;
@@ -1224,9 +1261,13 @@ Future<void> silenceOilAlert() async {
         final d = DateTime.parse(result['date'] as String);
         selectedMonth = DateTime(d.year, d.month);
       });
-      await saveData();
+      if (!await saveData()) return;
       _checkOilAlert();
-      message(old == null ? 'تمت إضافة الصيانة' : 'تم تعديل الصيانة');
+      if (oilIgnored) {
+        message('حُفظت الصيانة، ولم يتغير موعد الزيت لأن القيد أقدم.');
+      } else {
+        message(old == null ? 'تمت إضافة الصيانة' : 'تم تعديل الصيانة');
+      }
     }
     _disposeLater([amount, km, notes, interval]);
   }
@@ -1255,9 +1296,9 @@ Future<void> silenceOilAlert() async {
         nextOilKm = undoOilChange(nextOilKm, removed);
       }
     });
-    await saveData();
+    final saved = await saveData();
     _recordsChanged.value++;
-    if (!mounted) return;
+    if (!saved || !mounted) return;
     final oilAfter = nextOilKm;
     final kmAfter = currentKm;
 
@@ -1340,7 +1381,11 @@ Future<void> silenceOilAlert() async {
 
   Future<void> selectComparisonMonths() async {
     final choices = availableMonths;
-    final selected = comparisonMonths.map(monthKey).toSet();
+    final selected = (comparisonMonths.isEmpty
+            ? choices.take(3)
+            : comparisonMonths)
+        .map(monthKey)
+        .toSet();
     final result = await showDialog<List<DateTime>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
@@ -1604,9 +1649,11 @@ Future<void> restore() async {
       restoredMaintenance.add(record);
     }
 
-    if (!(license?.subscribed ?? false) &&
-        restoredExpenses.length + restoredMaintenance.length > trialRecords) {
-      message('هذه النسخة فيها قيود أكثر من التجربة. فعّل الاشتراك أولاً ثم استعدها.');
+    // دون اشتراك سارٍ: لا تزيد الاستعادة القيود عما هو موجود أو عن التجربة.
+    final allowed = max(trialRecords, expenses.length + maintenanceRecords.length);
+    if (!(license?.active ?? false) &&
+        restoredExpenses.length + restoredMaintenance.length > allowed) {
+      message('هذه النسخة فيها قيود أكثر من المسموح. فعّل الاشتراك أولاً ثم استعدها.');
       return;
     }
 
@@ -1731,6 +1778,7 @@ Future<void> restore() async {
       oilAlertMuted = data['oilAlertMuted'] as bool? ?? false;
       expenses = restoredExpenses;
       maintenanceRecords = restoredMaintenance;
+      comparisonMonths = [];
 
       final now = DateTime.now();
       selectedMonth = DateTime(now.year, now.month);
@@ -1961,7 +2009,13 @@ Future<void> exportExcel() async {
             PopupMenuItem(value: 'delete', child: Text('حذف')),
           ],
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text('$amount ل.س', style: TextStyle(fontWeight: FontWeight.bold, color: amColor, fontSize: 12)),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('$amount ل.س', style: TextStyle(fontWeight: FontWeight.bold, color: amColor, fontSize: 12)),
+              ),
+            ),
             const Icon(Icons.more_vert, size: 18),
           ]),
         ),
@@ -2034,7 +2088,7 @@ Future<void> deleteSelectedCategory(
     });
   });
 
-  await saveData();
+  if (!await saveData()) return;
   message('تم حذف سجلات فئة "$group" فقط');
 } 
 
@@ -2268,8 +2322,8 @@ if (v == 'guide') showUsageGuide();
               TextButton(onPressed: editOdometer, child: const Text('تعديل')),
             ]),
             Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-              _odometerValue('العداد الحالي', money.format(currentKm)),
-              _odometerValue('موعد الزيت القادم', money.format(nextOilKm)),
+              Expanded(child: _odometerValue('العداد الحالي', money.format(currentKm))),
+              Expanded(child: _odometerValue('موعد الزيت القادم', money.format(nextOilKm))),
             ]),
             const SizedBox(height: 10),
             Container(
@@ -2642,11 +2696,13 @@ class _UnifiedRegisterPageState
 
   List<_Record> get filtered {
     final q = query.trim().toLowerCase();
+    // الفئة المحذوفة لا تبقى فلتراً خفياً.
+    final group = groups.contains(selectedGroup) ? selectedGroup : 'الكل';
     return allRecords
         .where((r) =>
             _inTab(r) &&
             _inMonth(r) &&
-            (selectedGroup == 'الكل' || r.title == selectedGroup) &&
+            (group == 'الكل' || r.title == group) &&
             (q.isEmpty || r.notes.toLowerCase().contains(q)))
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));

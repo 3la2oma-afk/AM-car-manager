@@ -84,6 +84,10 @@ class License {
   int get _today =>
       max(dayNumber(DateTime.now()), _prefs.getInt('lastDay') ?? 0);
 
+  /// تاريخ الهاتف أقدم من يوم رآه التطبيق سابقاً.
+  bool get clockWentBack =>
+      dayNumber(DateTime.now()) < (_prefs.getInt('lastDay') ?? 0);
+
   bool get subscribed => _codeExpiry != null;
 
   int get expiryDay => _codeExpiry ?? 0;
@@ -113,6 +117,8 @@ class License {
     final isNew = expiry > best;
     final today = isNew ? dayNumber(DateTime.now()) : _today;
     if (expiry < today) return false;
+    // رمز أقدم لا يقصّر اشتراكاً سارياً.
+    if (active && expiry < expiryDay) return false;
     await _prefs.setString('license', code);
     if (isNew) {
       await _prefs.setInt('bestExpiry', expiry);
