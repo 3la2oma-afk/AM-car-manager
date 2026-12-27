@@ -32,6 +32,20 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// يفتح الرئيسية وينتظر تحميل البيانات (يحتاج وقتاً حقيقياً).
+Future<void> openHome(WidgetTester tester) async {
+  await tester.pumpWidget(app(const HomePage()));
+  for (var i = 0;
+      i < 50 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+      i++) {
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  expect(find.byType(CircularProgressIndicator), findsNothing);
+  await settle(tester);
+}
+
 void phone(WidgetTester tester, double height) {
   tester.view.physicalSize = Size(360, height);
   tester.view.devicePixelRatio = 1;
@@ -78,8 +92,7 @@ void main() {
   testWidgets('home, adding fuel and oil change, records', (tester) async {
     ignoreMissingPlugins();
     phone(tester, 2200);
-    await tester.pumpWidget(app(const HomePage()));
-    await settle(tester);
+    await openHome(tester);
     expect(find.text('تعبئة الوقود'), findsOneWidget);
     expect(find.text('مصاريف أخرى'), findsOneWidget);
 
@@ -116,8 +129,7 @@ void main() {
   testWidgets('pages fit a small phone screen', (tester) async {
     ignoreMissingPlugins();
     phone(tester, 640);
-    await tester.pumpWidget(app(const HomePage()));
-    await settle(tester);
+    await openHome(tester);
     await tester.tap(find.text('المزيد'));
     await settle(tester);
     expect(find.text('دليل المستخدم'), findsOneWidget);
