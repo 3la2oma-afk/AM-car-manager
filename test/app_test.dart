@@ -140,6 +140,41 @@ void main() {
     }
   });
 
+  testWidgets('typing the total first is not overwritten by the price',
+      (tester) async {
+    ignoreMissingPlugins();
+    SharedPreferences.setMockInitialValues({});
+    phone(tester, 2200);
+    await openHome(tester);
+    await tester.tap(find.text('تعبئة وقود'));
+    await settle(tester);
+    final total =
+        find.widgetWithText(TextField, 'إجمالي سعر الوقود بالليرة الجديدة');
+    final price = find.widgetWithText(TextField, 'سعر الليتر بالليرة الجديدة');
+    await tester.enterText(total, '100000');
+    for (final typed in ['9', '90', '900', '9000']) {
+      await tester.enterText(price, typed);
+      await tester.pump();
+    }
+    await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
+    await settle(tester);
+    final saved = await RecordStore.load(maintenance: false);
+    expect(saved.single['amount'], 100000);
+    expect(saved.single['liters'], 11.11);
+  });
+
+  test('refuses impossible numbers', () {
+    expect(parseDecimal('Infinity'), isNull);
+    expect(parseDecimal('NaN'), isNull);
+    expect(parseDecimal('1e300'), isNull);
+    expect(parseDecimal('50,000'), 50000);
+  });
+
+  test('version shown in the app matches pubspec', () {
+    expect(File('pubspec.yaml').readAsStringSync(),
+        contains('version: $appVersion+'));
+  });
+
   testWidgets('pages fit a small phone screen', (tester) async {
     ignoreMissingPlugins();
     phone(tester, 640);

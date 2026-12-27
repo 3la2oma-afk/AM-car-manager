@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:android_id/android_id.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// المفتاح العام فقط. المفتاح الخاص موجود في أداة البائع ولا يُرفع أبداً.
@@ -39,6 +40,10 @@ Future<int?> verifyCode(String code, String deviceId) async {
 
 class License {
   License._(this._prefs, this.deviceId);
+
+  /// للاختبارات فقط.
+  @visibleForTesting
+  License.forTest(this._prefs, this.deviceId);
 
   final SharedPreferences _prefs;
   final String deviceId;
@@ -102,9 +107,17 @@ class License {
 
   Future<bool> activate(String code) async {
     final expiry = await verifyCode(code, deviceId);
-    if (expiry == null || expiry < dayNumber(DateTime.now())) return false;
+    if (expiry == null) return false;
+    // الرمز القديم لا يعيد ضبط آخر يوم، وإلا نفع إرجاع تاريخ الهاتف.
+    final best = max(_prefs.getInt('bestExpiry') ?? 0, _codeExpiry ?? 0);
+    final isNew = expiry > best;
+    final today = isNew ? dayNumber(DateTime.now()) : _today;
+    if (expiry < today) return false;
     await _prefs.setString('license', code);
-    await _prefs.setInt('lastDay', dayNumber(DateTime.now()));
+    if (isNew) {
+      await _prefs.setInt('bestExpiry', expiry);
+      await _prefs.setInt('lastDay', today);
+    }
     _codeExpiry = expiry;
     return true;
   }

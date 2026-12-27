@@ -27,6 +27,9 @@ import 'splash.dart';
 
 const String logoAsset = '1797995880145.png';
 
+/// يطابق رقم الإصدار في pubspec.yaml.
+const String appVersion = '2.3.0';
+
 const String fuelCategory = 'وقود السيارة';
 
 /// يشمل الاسم القديم "وقود" في النسخ السابقة.
@@ -75,7 +78,10 @@ double? parseDecimal(String text) {
   if (RegExp(r'^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$').hasMatch(t)) {
     t = t.replaceAll(',', '');
   }
-  return double.tryParse(t.replaceAll(',', '.'));
+  final value = double.tryParse(t.replaceAll(',', '.'));
+  // نرفض Infinity وNaN والأرقام غير المعقولة.
+  if (value == null || !value.isFinite || value.abs() > 1e12) return null;
+  return value;
 }
 
 /// true = الليرة الجديدة.
@@ -125,27 +131,43 @@ class SplashPage extends StatefulWidget {
 
 
 class _SplashPageState extends State<SplashPage> {
+  Timer? _timer;
+  bool _left = false;
+
   @override
   void initState() {
     super.initState();
+    _timer = Timer(const Duration(milliseconds: 5800), _go);
+  }
 
-    Future.delayed(const Duration(milliseconds: 5800), () {
-      if (!mounted) return;
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const Directionality(
-            textDirection: TextDirection.rtl,
-            child: HomePage(),
-          ),
+  /// مرة واحدة، سواء انتهى الوقت أو لمس المستخدم الشاشة.
+  void _go() {
+    if (_left || !mounted) return;
+    _left = true;
+    _timer?.cancel();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => const Directionality(
+          textDirection: TextDirection.rtl,
+          child: HomePage(),
         ),
-      );
-    });
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: SplashView(accent: palettes[paletteIndex].accent));
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _go,
+      child: Scaffold(body: SplashView(accent: palettes[paletteIndex].accent)),
+    );
   }
 }
 
@@ -406,7 +428,8 @@ void initState() {
     if (mounted) setState(() => backupOverdue = false);
   }
 
-  Future<void> saveData() async {
+  /// [records] خطأ عندما تتغير الإعدادات فقط، فلا نعيد كتابة السجلات.
+  Future<void> saveData({bool records = true}) async {
     prefs ??= await SharedPreferences.getInstance();
     final kms = recordKms([...expenses, ...maintenanceRecords]);
     final km = rollbackOdometer(
@@ -425,7 +448,7 @@ void initState() {
     await prefs!.setInt('nextOilKm', nextOilKm);
     await prefs!.setBool('oilAlertMuted', oilAlertMuted);
     await prefs!.setString('oilAlertSoundPath', oilAlertSoundPath);
-    if (_recordsReady) {
+    if (records && _recordsReady) {
       try {
         await RecordStore.save(expenses, maintenanceRecords);
       } catch (e) {
@@ -443,6 +466,21 @@ void initState() {
         controller.dispose();
       }
     });
+  }
+
+  /// يحذف صورة أو صوتاً قديماً نسخه التطبيق بنفسه، ولا يلمس غيرها.
+  Future<void> _deleteOwnFile(String path) async {
+    if (path.isEmpty) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final file = File(path);
+      final name = path.split('/').last;
+      final ours = (file.parent.path == docs.path &&
+              name.startsWith('am_car_photo')) ||
+          (file.parent.path == '${docs.path}/sounds' &&
+              name.startsWith('oil_alert_'));
+      if (ours && await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   void message(String text) {
@@ -499,7 +537,7 @@ Future<void> silenceOilAlert() async {
       oilAlertMuted = false;
     });
 
-    await saveData();
+    await saveData(records: false);
     message('تم إيقاف صوت تنبيه الزيت الحالي');
   } catch (_) {
     message('تعذر إيقاف الصوت');
@@ -540,11 +578,13 @@ Future<void> silenceOilAlert() async {
 
       await _oilAudioPlayer.stop();
 
+      final oldSound = oilAlertSoundPath;
       setState(() {
         oilAlertSoundPath = savedFile.path;
       });
 
-      await saveData();
+      await saveData(records: false);
+      await _deleteOwnFile(oldSound);
 
       message('تم اختيار صوت التنبيه وحفظه');
     } catch (_) {
@@ -603,7 +643,7 @@ Future<void> silenceOilAlert() async {
         oilAlertSoundPath = '';
       });
 
-      await saveData();
+      await saveData(records: false);
 
       message('تم حذف صوت التنبيه المختار');
     } catch (_) {
@@ -640,7 +680,7 @@ Future<void> silenceOilAlert() async {
         carType = type.text.trim();
         plate = number.text.trim();
       });
-      await saveData();
+      await saveData(records: false);
       message('تم حفظ بيانات السيارة');
     }
     _disposeLater([type, number]);
@@ -679,7 +719,7 @@ Future<void> silenceOilAlert() async {
           _oilAlertPlayed = false;
           oilAlertMuted = false;
         });
-        await saveData();
+        await saveData(records: false);
         _checkOilAlert();
         message('تم حفظ بيانات العداد');
       }
@@ -843,6 +883,9 @@ Future<void> silenceOilAlert() async {
                 chooseCurrency();
               },
             ),
+            const Center(
+              child: Text('الإصدار $appVersion', style: TextStyle(fontSize: 12)),
+            ),
           ],
         ),
       ),
@@ -940,6 +983,20 @@ Future<void> silenceOilAlert() async {
     String category = categories.contains(oldCategory) ? oldCategory : categories.first;
     DateTime date = DateTime.tryParse('${old?['date'] ?? ''}') ?? DateTime.now();
 
+    // آخر حقل كتبه المستخدم لا نغيّره؛ نحسب الحقل الآخر فقط.
+    var byAmount = false;
+    void recalc() {
+      final p = parseDecimal(literPrice.text);
+      if (p == null || p <= 0) return;
+      if (byAmount) {
+        final a = parseDecimal(amount.text);
+        if (a != null && a > 0) liters.text = (a / p).toStringAsFixed(2);
+      } else {
+        final l = parseDecimal(liters.text);
+        if (l != null && l > 0) amount.text = cleanAmount(l * p).toString();
+      }
+    }
+
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
@@ -962,12 +1019,9 @@ Future<void> silenceOilAlert() async {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'كمية الوقود (ليتر)'),
               onChanged: (_) {
-                final l = parseDecimal(liters.text);
-                final p = parseDecimal(literPrice.text);
-                if (l != null && l > 0 && p != null && p > 0) {
-                  amount.text = cleanAmount(l * p).toString();
-                  refresh(() {});
-                }
+                byAmount = false;
+                recalc();
+                refresh(() {});
               },
             ),
             const SizedBox(height: 12),
@@ -976,14 +1030,7 @@ Future<void> silenceOilAlert() async {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'سعر الليتر بالليرة $currencyName'),
               onChanged: (_) {
-                final l = parseDecimal(liters.text);
-                final p = parseDecimal(literPrice.text);
-                final a = parseDecimal(amount.text);
-                if (l != null && l > 0 && p != null && p > 0) {
-                  amount.text = cleanAmount(l * p).toString();
-                } else if (a != null && a > 0 && p != null && p > 0) {
-                  liters.text = (a / p).toStringAsFixed(2);
-                }
+                recalc();
                 refresh(() {});
               },
             ),
@@ -993,12 +1040,9 @@ Future<void> silenceOilAlert() async {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'إجمالي سعر الوقود بالليرة $currencyName'),
               onChanged: (_) {
-                final a = parseDecimal(amount.text);
-                final p = parseDecimal(literPrice.text);
-                if (a != null && a > 0 && p != null && p > 0) {
-                  liters.text = (a / p).toStringAsFixed(2);
-                  refresh(() {});
-                }
+                byAmount = true;
+                recalc();
+                refresh(() {});
               },
             ),
             const SizedBox(height: 8),
@@ -1169,6 +1213,13 @@ Future<void> silenceOilAlert() async {
           await prefs?.setInt('oilInterval', every);
         }
       }
+      // تغيير نوع قيد الزيت يعيد الموعد الذي حدده.
+      if (old != null &&
+          old['type'] == oilChangeType &&
+          result['type'] != oilChangeType) {
+        nextOilKm = undoOilChange(nextOilKm, old);
+        _oilAlertPlayed = false;
+      }
       setState(() {
         if (editIndex == null) {
           maintenanceRecords.insert(0, result);
@@ -1226,14 +1277,17 @@ Future<void> silenceOilAlert() async {
 
   Future<void> choosePhoto() async {
     try {
-      final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85);
+      final picked = await ImagePicker().pickImage(
+          source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
       if (picked == null) return;
       final dir = await getApplicationDocumentsDirectory();
       final saved = await File(picked.path).copy(
         '${dir.path}/am_car_photo${DateTime.now().millisecondsSinceEpoch}.jpg');
       if (!mounted) return;
+      final oldPhoto = photoPath;
       setState(() => photoPath = saved.path);
-      await saveData();
+      await saveData(records: false);
+      await _deleteOwnFile(oldPhoto);
     } catch (e) {
       message('تعذر اختيار الصورة: $e');
     }
@@ -1532,6 +1586,12 @@ Future<void> restore() async {
       restoredMaintenance.add(record);
     }
 
+    if (!(license?.subscribed ?? false) &&
+        restoredExpenses.length + restoredMaintenance.length > trialRecords) {
+      message('هذه النسخة فيها قيود أكثر من التجربة. فعّل الاشتراك أولاً ثم استعدها.');
+      return;
+    }
+
     Uint8List? restoredPhotoBytes;
     final encodedPhoto = data['photoBase64'];
 
@@ -1660,6 +1720,9 @@ Future<void> restore() async {
     });
 
     createdPhotoPath = null;
+    if (oldPhotoPath != restoredPhotoPath) {
+      await _deleteOwnFile(oldPhotoPath);
+    }
     manualKm = null;
     await store.remove('manualKm');
     _savedKms = recordKms([...expenses, ...maintenanceRecords]);
@@ -2118,22 +2181,14 @@ if (v == 'guide') showUsageGuide();
             children: [
               GestureDetector(
                 onTap: choosePhoto,
-                child: photoPath.isNotEmpty &&
-                        File(photoPath).existsSync()
+                child: photoPath.isNotEmpty
                     ? Image.file(
                         File(photoPath),
                         fit: BoxFit.cover,
+                        cacheWidth: 1200,
+                        errorBuilder: (_, __, ___) => _noPhoto(),
                       )
-                    : Container(
-                        color: amPale,
-                        child: Center(
-                          child: Icon(
-                            Icons.add_a_photo,
-                            size: 42,
-                            color: amColor,
-                          ),
-                        ),
-                      ),
+                    : _noPhoto(),
               ),
               IgnorePointer(
   child: Container(
@@ -2260,7 +2315,7 @@ if (v == 'guide') showUsageGuide();
                   style: TextStyle(fontWeight: FontWeight.bold,
                     color: oilDue ? Colors.red : Colors.green.shade800),
                 ),
-                   if (oilDue)
+                   if (oilDue && oilAlertSoundPath.isNotEmpty)
   TextButton.icon(
     onPressed: silenceOilAlert,
     icon: const Icon(Icons.volume_off),
@@ -2400,6 +2455,12 @@ if (v == 'guide') showUsageGuide();
                   onTap: () { Navigator.pop(ctx); restore(); }),
                 ListTile(leading: const Icon(Icons.music_note), title: const Text('اختيار صوت تنبيه الزيت'),
                   onTap: () { Navigator.pop(ctx); chooseOilAlertSound(); }),
+                ListTile(leading: const Icon(Icons.play_arrow), title: const Text('تجربة صوت التنبيه'),
+                  onTap: () { Navigator.pop(ctx); testOilAlertSound(); }),
+                ListTile(leading: const Icon(Icons.stop), title: const Text('إيقاف صوت التنبيه'),
+                  onTap: () { Navigator.pop(ctx); stopOilAlertSound(); }),
+                ListTile(leading: const Icon(Icons.delete), title: const Text('حذف الصوت المختار'),
+                  onTap: () { Navigator.pop(ctx); removeOilAlertSound(); }),
                 ListTile(leading: const Icon(Icons.menu_book), title: const Text('دليل المستخدم'),
                   onTap: () { Navigator.pop(ctx); showUsageGuide(); }),
               ])),
@@ -2422,6 +2483,13 @@ void dispose() {
   unawaited(_oilAudioPlayer.dispose());
   super.dispose();
 }
+  Widget _noPhoto() => Container(
+        color: amPale,
+        child: Center(
+          child: Icon(Icons.add_a_photo, size: 42, color: amColor),
+        ),
+      );
+
   Widget _odometerValue(String label, String value) => Column(children: [
     Text(label, style: TextStyle(color: mutedColor, fontSize: 12)),
     const SizedBox(height: 4),

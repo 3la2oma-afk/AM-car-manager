@@ -21,6 +21,26 @@ void main() {
     expect(await verifyCode(code, 'test-device'), 25000);
   });
 
+  test('old code cannot undo the clock protection', () async {
+    // التطبيق رأى يوماً بعد انتهاء الرمز ثم أُرجع تاريخ الهاتف.
+    SharedPreferences.setMockInitialValues({'bestExpiry': 25000, 'lastDay': 26000});
+    final prefs = await SharedPreferences.getInstance();
+    final license = License.forTest(prefs, 'test-device');
+    expect(await license.activate(code), isFalse);
+    expect(prefs.getInt('lastDay'), 26000);
+  });
+
+  test('a newer code fixes a wrong phone date', () async {
+    SharedPreferences.setMockInitialValues({'lastDay': 26000});
+    final prefs = await SharedPreferences.getInstance();
+    final license = License.forTest(prefs, 'test-device');
+    expect(await license.activate(code), isTrue);
+    expect(license.active, isTrue);
+    expect(prefs.getInt('lastDay'), dayNumber(DateTime.now()));
+    // إدخال الرمز نفسه مرة ثانية مقبول ما دام سارياً.
+    expect(await license.activate(code), isTrue);
+  });
+
   test('rejects the code on another device', () async {
     expect(await verifyCode(code, 'other-device'), isNull);
   });
