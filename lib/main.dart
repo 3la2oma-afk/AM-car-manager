@@ -28,7 +28,7 @@ import 'splash.dart';
 const String logoAsset = '1797995880145.png';
 
 /// يطابق رقم الإصدار في pubspec.yaml.
-const String appVersion = '2.3.0';
+const String appVersion = '2.3.1';
 
 const String fuelCategory = 'وقود السيارة';
 
@@ -82,6 +82,14 @@ double? parseDecimal(String text) {
   // نرفض Infinity وNaN والأرقام غير المعقولة.
   if (value == null || !value.isFinite || value.abs() > 1e12) return null;
   return value;
+}
+
+final Map<String, DateTime?> _dates = {};
+
+/// يحلل نص التاريخ مرة واحدة، فلا يتكرر العمل مع كل رسم للشاشة.
+DateTime? recordDate(Map<String, dynamic> record) {
+  final text = '${record['date'] ?? ''}';
+  return _dates.putIfAbsent(text, () => DateTime.tryParse(text));
 }
 
 /// true = الليرة الجديدة.
@@ -201,6 +209,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   SharedPreferences? prefs;
   License? license;
+  /// ينبه صفحة السجلات عند الحذف أو التراجع.
+  final ValueNotifier<int> _recordsChanged = ValueNotifier(0);
   bool backupOverdue = false;
   bool loading = true;
   OverlayEntry? _logoPreviewEntry;
@@ -244,13 +254,13 @@ List<DateTime> comparisonMonths = [];
     '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
   List<Map<String, dynamic>> get filteredExpenses => expenses.where((e) {
-        final d = DateTime.tryParse('${e['date'] ?? ''}');
+        final d = recordDate(e);
         return d != null && sameMonth(d, selectedMonth);
       }).toList();
 
   List<Map<String, dynamic>> get filteredMaintenance =>
       maintenanceRecords.where((e) {
-        final d = DateTime.tryParse('${e['date'] ?? ''}');
+        final d = recordDate(e);
         return d != null && sameMonth(d, selectedMonth);
       }).toList();
 
@@ -266,36 +276,16 @@ List<DateTime> comparisonMonths = [];
       .where((e) => isFuel(e['category']))
       .fold<double>(0, (s, e) => s + ((e['amount'] as num?)?.toDouble() ?? 0));
 
-  List<_Record> get monthlyRecords {
-    final result = <_Record>[];
-    for (var i = 0; i < expenses.length; i++) {
-      final item = expenses[i];
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
-      if (d != null && sameMonth(d, selectedMonth)) {
-        result.add(_Record(maintenance: false, index: i, data: item, date: d));
-      }
-    }
-    for (var i = 0; i < maintenanceRecords.length; i++) {
-      final item = maintenanceRecords[i];
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
-      if (d != null && sameMonth(d, selectedMonth)) {
-        result.add(_Record(maintenance: true, index: i, data: item, date: d));
-      }
-    }
-    result.sort((a, b) => b.date.compareTo(a.date));
-    return result;
-  }
-
   List<_Record> get allRecordsSorted {
     final result = <_Record>[];
     for (var i = 0; i < expenses.length; i++) {
       final item = expenses[i];
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       if (d != null) result.add(_Record(maintenance: false, index: i, data: item, date: d));
     }
     for (var i = 0; i < maintenanceRecords.length; i++) {
       final item = maintenanceRecords[i];
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       if (d != null) result.add(_Record(maintenance: true, index: i, data: item, date: d));
     }
     result.sort((a, b) => b.date.compareTo(a.date));
@@ -1253,18 +1243,46 @@ Future<void> silenceOilAlert() async {
         ],
       ),
     );
-    if (yes == true && mounted) {
+    if (yes != true || !mounted) return;
+    final list = record.maintenance ? maintenanceRecords : expenses;
+    final oilBefore = nextOilKm;
+    final kmBefore = currentKm;
+    final currencyBefore = newCurrency;
+    late final Map<String, dynamic> removed;
+    setState(() {
+      removed = list.removeAt(record.index);
+      if (record.maintenance) {
+        nextOilKm = undoOilChange(nextOilKm, removed);
+      }
+    });
+    await saveData();
+    _recordsChanged.value++;
+    if (!mounted) return;
+    final oilAfter = nextOilKm;
+    final kmAfter = currentKm;
+
+    Future<void> undo() async {
+      // لا تراجع إن استُعيدت نسخة أو تغيرت العملة بعد الحذف.
+      final same = identical(
+          list, record.maintenance ? maintenanceRecords : expenses);
+      if (!mounted || !same || newCurrency != currencyBefore) return;
       setState(() {
-        if (record.maintenance) {
-          nextOilKm = undoOilChange(
-              nextOilKm, maintenanceRecords.removeAt(record.index));
-        } else {
-          expenses.removeAt(record.index);
-        }
+        list.insert(record.index.clamp(0, list.length).toInt(), removed);
+        if (nextOilKm == oilAfter) nextOilKm = oilBefore;
+        if (currentKm == kmAfter) currentKm = kmBefore;
       });
       await saveData();
-      message('تم الحذف');
+      _recordsChanged.value++;
     }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: const Text('تم الحذف'),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: 'تراجع', onPressed: () => unawaited(undo())),
+      ));
   }
 
   Future<void> editRecord(_Record record) async {
@@ -1298,7 +1316,7 @@ Future<void> silenceOilAlert() async {
     final now = DateTime.now();
     map[monthKey(now)] = DateTime(now.year, now.month);
     for (final item in [...expenses, ...maintenanceRecords]) {
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       if (d != null) map[monthKey(d)] = DateTime(d.year, d.month);
     }
     final result = map.values.toList()..sort((a, b) => b.compareTo(a));
@@ -1363,7 +1381,7 @@ Future<void> silenceOilAlert() async {
       result[monthKey(month)] = {'expenses': 0, 'fuel': 0, 'maintenance': 0, 'total': 0};
     }
     for (final item in expenses) {
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       final key = d == null ? '' : monthKey(d);
       if (!result.containsKey(key)) continue;
       final amount = (item['amount'] as num?)?.toDouble() ?? 0;
@@ -1374,7 +1392,7 @@ Future<void> silenceOilAlert() async {
       result[key]!['total'] = result[key]!['total']! + amount;
     }
     for (final item in maintenanceRecords) {
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       final key = d == null ? '' : monthKey(d);
       if (!result.containsKey(key)) continue;
       final amount = (item['amount'] as num?)?.toDouble() ?? 0;
@@ -1786,7 +1804,7 @@ Future<void> exportExcel() async {
     ]);
 
     for (final e in expenses) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      final d = recordDate(e);
       final date = TextCellValue(d == null ? '' : dateFormat.format(d));
       final notes = TextCellValue('${e['notes'] ?? ''}');
       if (isFuel(e['category'])) {
@@ -1819,7 +1837,7 @@ Future<void> exportExcel() async {
     ]);
 
     for (final e in maintenanceRecords) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
+      final d = recordDate(e);
       maintenanceSheet.appendRow([
         TextCellValue(d == null ? '' : dateFormat.format(d)),
         TextCellValue('${e['type'] ?? ''}'),
@@ -1951,52 +1969,7 @@ Future<void> exportExcel() async {
     );
   }
 
-  Future<void> deleteExpensesForMonth(DateTime month) async {
-    final count = expenses.where((e) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
-      return d != null && sameMonth(d, month);
-    }).length;
-    if (count == 0) { message('لا توجد مصاريف في الشهر المحدد'); return; }
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تأكيد حذف مصاريف الشهر'),
-        content: Text('سيتم حذف $count مصروفاً من ${monthLabel(month)} فقط. لن تتأثر سجلات الصيانة أو مصاريف الأشهر الأخرى.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف المصاريف')),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    setState(() => expenses.removeWhere((e) {
-      final d = DateTime.tryParse('${e['date'] ?? ''}');
-      return d != null && sameMonth(d, month);
-    }));
-    await saveData();
-    message('تم حذف مصاريف الشهر المحدد');
-  }
-
-  Future<void> deleteAllMaintenance() async {
-    if (maintenanceRecords.isEmpty) { message('لا توجد سجلات صيانة'); return; }
-    final count = maintenanceRecords.length;
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تأكيد حذف سجلات الصيانة'),
-        content: Text('سيتم حذف جميع سجلات الصيانة وعددها $count فقط. لن تتأثر المصاريف.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف الصيانة')),
-        ],
-      ),
-    );
-    if (yes != true || !mounted) return;
-    setState(() => maintenanceRecords.clear());
-    await saveData();
-    message('تم حذف سجلات الصيانة فقط');
-  }
- Future<void> deleteSelectedCategory(
+Future<void> deleteSelectedCategory(
     DateTime month, String type, String group) async {
   if (type == 'الكل' || group == 'الكل') {
     message('اختر نوع العملية والفئة أولاً');
@@ -2008,7 +1981,7 @@ Future<void> exportExcel() async {
   final key = isMaintenance ? 'type' : 'category';
 
   final count = source.where((item) {
-    final d = DateTime.tryParse('${item['date'] ?? ''}');
+    final d = recordDate(item);
     return d != null &&
         sameMonth(d, month) &&
         '${item[key] ?? ''}' == group;
@@ -2047,14 +2020,14 @@ Future<void> exportExcel() async {
     if (isMaintenance && group == oilChangeType) {
       // من الأحدث إلى الأقدم ليعود الموعد خطوة خطوة.
       for (final item in source) {
-        final d = DateTime.tryParse('${item['date'] ?? ''}');
+        final d = recordDate(item);
         if (d != null && sameMonth(d, month)) {
           nextOilKm = undoOilChange(nextOilKm, item);
         }
       }
     }
     source.removeWhere((item) {
-      final d = DateTime.tryParse('${item['date'] ?? ''}');
+      final d = recordDate(item);
       return d != null &&
           sameMonth(d, month) &&
           '${item[key] ?? ''}' == group;
@@ -2079,18 +2052,19 @@ Future<void> exportExcel() async {
         onDeleteExpense: (i) async {
           if (i >= 0 && i < expenses.length) {
             final item = expenses[i];
-            final d = DateTime.tryParse('${item['date'] ?? ''}') ?? DateTime.now();
+            final d = recordDate(item) ?? DateTime.now();
             await deleteRecord(_Record(maintenance: false, index: i, data: item, date: d));
           }
         },
         onDeleteMaintenance: (i) async {
           if (i >= 0 && i < maintenanceRecords.length) {
             final item = maintenanceRecords[i];
-            final d = DateTime.tryParse('${item['date'] ?? ''}') ?? DateTime.now();
+            final d = recordDate(item) ?? DateTime.now();
             await deleteRecord(_Record(maintenance: true, index: i, data: item, date: d));
           }
         },
         onDeleteSelectedCategory: deleteSelectedCategory,
+        changes: _recordsChanged,
       ),
     ));
     if (mounted) setState(() {});
@@ -2556,7 +2530,10 @@ class UnifiedRegisterPage extends StatefulWidget {
     required this.onDeleteExpense,
     required this.onDeleteMaintenance,
     required this.onDeleteSelectedCategory,
+    required this.changes,
   });
+
+  final Listenable changes;
 
   @override
   State<UnifiedRegisterPage> createState() =>
@@ -2579,10 +2556,16 @@ class _UnifiedRegisterPageState
   void initState() {
     super.initState();
     selectedMonth = widget.initialMonth;
+    widget.changes.addListener(_refresh);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    widget.changes.removeListener(_refresh);
     searchController.dispose();
     super.dispose();
   }
@@ -2622,7 +2605,7 @@ class _UnifiedRegisterPageState
 
   List<_Record> get allRecords => [
         for (var i = 0; i < widget.expenses.length; i++)
-          if (DateTime.tryParse('${widget.expenses[i]['date'] ?? ''}')
+          if (recordDate(widget.expenses[i])
               case final d?)
             _Record(
                 maintenance: false,
@@ -2630,8 +2613,7 @@ class _UnifiedRegisterPageState
                 data: widget.expenses[i],
                 date: d),
         for (var i = 0; i < widget.maintenanceRecords.length; i++)
-          if (DateTime.tryParse(
-                  '${widget.maintenanceRecords[i]['date'] ?? ''}')
+          if (recordDate(widget.maintenanceRecords[i])
               case final d?)
             _Record(
                 maintenance: true,

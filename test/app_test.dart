@@ -163,6 +163,25 @@ void main() {
     expect(saved.single['liters'], 11.11);
   });
 
+  testWidgets('a deleted record can be brought back', (tester) async {
+    ignoreMissingPlugins();
+    phone(tester, 2200);
+    await openHome(tester);
+    await tester.tap(find.byIcon(Icons.more_vert).last);
+    await settle(tester);
+    await tester.tap(find.text('حذف').last);
+    await settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'حذف'));
+    await settle(tester);
+    var saved = await tester
+        .runAsync(() => RecordStore.load(maintenance: false));
+    expect(saved, isEmpty);
+    await tester.tap(find.text('تراجع'));
+    await settle(tester);
+    saved = await tester.runAsync(() => RecordStore.load(maintenance: false));
+    expect(saved!.single['amount'], 50000);
+  });
+
   test('refuses impossible numbers', () {
     expect(parseDecimal('Infinity'), isNull);
     expect(parseDecimal('NaN'), isNull);
