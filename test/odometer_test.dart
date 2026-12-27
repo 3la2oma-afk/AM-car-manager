@@ -22,4 +22,16 @@ void main() {
   test('keeps the reading when nothing earlier is known', () {
     expect(rollbackOdometer(current: 300, before: [300], after: []), 300);
   });
+
+  test('a new oil change moves the next one, an old entry does not', () {
+    expect(nextOilAfterChange(current: 1000, km: 1200, every: 5000), 6200);
+    expect(nextOilAfterChange(current: 1000, every: 5000), 6000);
+    expect(nextOilAfterChange(current: 1000, km: 800, every: 5000), isNull);
+  });
+
+  test('deleting the oil change restores the earlier date', () {
+    final record = {'nextOil': 6200, 'prevNextOil': 5000};
+    expect(undoOilChange(6200, record), 5000);
+    expect(undoOilChange(9000, record), 9000);
+  });
 }

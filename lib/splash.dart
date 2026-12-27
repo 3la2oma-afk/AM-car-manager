@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-/// شاشة الدخول: عدّاد سيارة يدور حول الشعار ثم يظهر الترحيب.
+/// شاشة الدخول: عدّاد سيارة يدور حول الشعار ثم يظهر الشعار النصي.
 class SplashView extends StatefulWidget {
   const SplashView({super.key, required this.accent});
 
@@ -46,7 +46,6 @@ class _SplashViewState extends State<SplashView>
               final logo = _part(0.0, 0.08);
               final drive = _part(0.0, 0.32, Curves.easeOutBack);
               final sweep = _part(0.15, 0.75, Curves.easeInOutCubic);
-              final title = _part(0.6, 0.78);
               final slogan = _part(0.72, 0.88);
               return Center(
                 child: FittedBox(
@@ -75,21 +74,7 @@ class _SplashViewState extends State<SplashView>
                             ),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Opacity(
-                          opacity: title,
-                          child: Transform.translate(
-                            offset: Offset(0, 18 * (1 - title)),
-                            child: const Text(
-                              'أهلاً بك',
-                              style: TextStyle(
-                                fontSize: 34,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
+                        const SizedBox(height: 16),
                         Opacity(
                           opacity: slogan,
                           child: const Padding(

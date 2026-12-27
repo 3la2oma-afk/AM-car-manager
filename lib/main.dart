@@ -26,8 +26,13 @@ import 'splash.dart';
 
 const String logoAsset = '1797995880145.png';
 
+const String fuelCategory = 'وقود السيارة';
+
+/// يشمل الاسم القديم "وقود" في النسخ السابقة.
+bool isFuel(Object? category) =>
+    category == fuelCategory || category == 'وقود';
+
 const List<String> expenseCategories = [
-  'وقود السيارة',
   'غسيل السيارة',
   'التأمين',
   'المخالفات المرورية',
@@ -63,8 +68,14 @@ String normalizeDigits(String text) {
 int? parseInteger(String text) => int.tryParse(
     normalizeDigits(text).replaceAll(RegExp(r'[\s,،]'), ''));
 
-double? parseDecimal(String text) => double.tryParse(
-    normalizeDigits(text).replaceAll('،', '.').replaceAll(',', '.'));
+double? parseDecimal(String text) {
+  var t = normalizeDigits(text).replaceAll('،', ',').replaceAll(' ', '');
+  // 50,000 تعني خمسين ألفاً، أما 12,5 فتعني اثني عشر ونصفاً.
+  if (RegExp(r'^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$').hasMatch(t)) {
+    t = t.replaceAll(',', '');
+  }
+  return double.tryParse(t.replaceAll(',', '.'));
+}
 
 /// true = الليرة الجديدة.
 bool newCurrency = true;
@@ -229,7 +240,7 @@ List<DateTime> comparisonMonths = [];
   double get monthlyGrandTotal => total + monthlyMaintenanceTotal;
 
   double get fuelTotal => filteredExpenses
-      .where((e) => ['وقود السيارة', 'وقود'].contains('${e['category'] ?? ''}'))
+      .where((e) => isFuel(e['category']))
       .fold<double>(0, (s, e) => s + ((e['amount'] as num?)?.toDouble() ?? 0));
 
   List<_Record> get monthlyRecords {
@@ -877,7 +888,7 @@ Future<void> silenceOilAlert() async {
     message('العملة الآن: $currencyShort');
   }
 
-  Future<void> addExpense({int? editIndex}) async {
+  Future<void> addExpense({int? editIndex, bool fuel = false}) async {
     if (!_canWrite(editing: editIndex != null)) return;
     final old = editIndex == null ? null : expenses[editIndex];
     final amount = TextEditingController(text: old == null ? '' : '${old['amount'] ?? ''}');
@@ -886,26 +897,34 @@ Future<void> silenceOilAlert() async {
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
     final notes = TextEditingController(text: old == null ? '' : '${old['notes'] ?? ''}');
     final oldCategory = '${old?['category'] ?? ''}';
-    final categories = <String>[
-      ...expenseCategories,
-      if (oldCategory.isNotEmpty && !expenseCategories.contains(oldCategory)) oldCategory,
-    ];
+    final fuelEntry = old == null ? fuel : isFuel(oldCategory);
+    final categories = fuelEntry
+        ? <String>[fuelCategory]
+        : <String>[
+            ...expenseCategories,
+            if (oldCategory.isNotEmpty && !expenseCategories.contains(oldCategory))
+              oldCategory,
+          ];
     String category = categories.contains(oldCategory) ? oldCategory : categories.first;
     DateTime date = DateTime.tryParse('${old?['date'] ?? ''}') ?? DateTime.now();
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) => AlertDialog(
-        title: Text(old == null ? 'إضافة مصروف' : 'تعديل المصروف'),
+        title: Text(fuelEntry
+            ? (old == null ? 'تعبئة وقود' : 'تعديل تعبئة الوقود')
+            : (old == null ? 'إضافة مصروف آخر' : 'تعديل المصروف')),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<String>(
-            value: category,
-            decoration: const InputDecoration(labelText: 'الفئة'),
-            items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-            onChanged: (v) { if (v != null) refresh(() => category = v); },
-          ),
-          const SizedBox(height: 12),
-          if (category == 'وقود السيارة') ...[
+          if (!fuelEntry) ...[
+            DropdownButtonFormField<String>(
+              initialValue: category,
+              decoration: const InputDecoration(labelText: 'الفئة'),
+              items: categories.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+              onChanged: (v) { if (v != null) refresh(() => category = v); },
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (fuelEntry) ...[
             TextField(
               controller: liters,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -980,14 +999,14 @@ Future<void> silenceOilAlert() async {
               message('تحقق من المبلغ وقراءة العداد');
               return;
             }
-            if (category == 'وقود السيارة' &&
+            if (fuelEntry &&
                 (fuelLiters == null || fuelLiters <= 0 || fuelPrice == null || fuelPrice <= 0)) {
               message('أدخل كمية الوقود وسعر الليتر أو الإجمالي وسعر الليتر');
               return;
             }
             Navigator.pop(ctx, {
               'category': category, 'amount': value, 'km': kmValue,
-              if (category == 'وقود السيارة') ...{
+              if (fuelEntry) ...{
                 'liters': fuelLiters,
                 'literPrice': fuelPrice,
               },
@@ -1016,7 +1035,9 @@ Future<void> silenceOilAlert() async {
       });
       await saveData();
       _checkOilAlert();
-      message(old == null ? 'تمت إضافة المصروف' : 'تم تعديل المصروف');
+      message(fuelEntry
+          ? (old == null ? 'تمت إضافة تعبئة الوقود' : 'تم تعديل تعبئة الوقود')
+          : (old == null ? 'تمت إضافة المصروف' : 'تم تعديل المصروف'));
     }
     amount.dispose(); liters.dispose(); literPrice.dispose(); km.dispose(); notes.dispose();
   }
@@ -1028,6 +1049,8 @@ Future<void> silenceOilAlert() async {
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
     final notes = TextEditingController(text: old == null ? '' : '${old['notes'] ?? ''}');
     final oldType = '${old?['type'] ?? ''}';
+    final interval = TextEditingController(
+        text: '${prefs?.getInt('oilInterval') ?? 5000}');
     final types = <String>[
       ...maintenanceTypes,
       if (oldType.isNotEmpty && !maintenanceTypes.contains(oldType)) oldType,
@@ -1046,6 +1069,12 @@ Future<void> silenceOilAlert() async {
             items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: (v) { if (v != null) refresh(() => type = v); },
           ),
+          if (old == null && type == oilChangeType) ...[
+            const SizedBox(height: 12),
+            TextField(controller: interval, keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: 'الزيت القادم بعد كم كيلومتر؟')),
+          ],
           const SizedBox(height: 12),
           TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: 'التكلفة بالليرة $currencyName')),
@@ -1072,9 +1101,21 @@ Future<void> silenceOilAlert() async {
               message('تحقق من التكلفة وقراءة العداد');
               return;
             }
+            final every = parseInteger(interval.text);
+            final newOil = old == null && type == oilChangeType;
+            if (newOil && (every == null || every <= 0)) {
+              message('أدخل عدد الكيلومترات حتى الزيت القادم');
+              return;
+            }
             Navigator.pop(ctx, {
               'type': type, 'amount': value, 'km': kmValue,
               'date': date.toIso8601String(), 'notes': notes.text.trim(),
+              if (newOil) 'oilEvery': every,
+              // التعديل لا يمسح ما يلزم للتراجع عند الحذف.
+              if (old != null && type == oilChangeType) ...{
+                if (old['nextOil'] != null) 'nextOil': old['nextOil'],
+                if (old['prevNextOil'] != null) 'prevNextOil': old['prevNextOil'],
+              },
             });
           }, child: Text(old == null ? 'إضافة' : 'حفظ التعديل')),
         ],
@@ -1083,6 +1124,19 @@ Future<void> silenceOilAlert() async {
 
     if (result != null && mounted) {
       final enteredKm = result['km'] as int?;
+      final every = result.remove('oilEvery') as int?;
+      if (every != null) {
+        final next = nextOilAfterChange(
+            current: currentKm, km: enteredKm, every: every);
+        if (next != null) {
+          result['prevNextOil'] = nextOilKm;
+          result['nextOil'] = next;
+          nextOilKm = next;
+          _oilAlertPlayed = false;
+          await _oilAudioPlayer.stop();
+          await prefs?.setInt('oilInterval', every);
+        }
+      }
       setState(() {
         if (editIndex == null) {
           maintenanceRecords.insert(0, result);
@@ -1101,7 +1155,7 @@ Future<void> silenceOilAlert() async {
       _checkOilAlert();
       message(old == null ? 'تمت إضافة الصيانة' : 'تم تعديل الصيانة');
     }
-    amount.dispose(); km.dispose(); notes.dispose();
+    amount.dispose(); km.dispose(); notes.dispose(); interval.dispose();
   }
 
   Future<void> deleteRecord(_Record record) async {
@@ -1119,7 +1173,8 @@ Future<void> silenceOilAlert() async {
     if (yes == true && mounted) {
       setState(() {
         if (record.maintenance) {
-          maintenanceRecords.removeAt(record.index);
+          nextOilKm = undoOilChange(
+              nextOilKm, maintenanceRecords.removeAt(record.index));
         } else {
           expenses.removeAt(record.index);
         }
@@ -1227,7 +1282,7 @@ Future<void> silenceOilAlert() async {
       if (!result.containsKey(key)) continue;
       final amount = (item['amount'] as num?)?.toDouble() ?? 0;
       result[key]!['expenses'] = result[key]!['expenses']! + amount;
-      if (['وقود السيارة', 'وقود'].contains('${item['category'] ?? ''}')) {
+      if (isFuel(item['category'])) {
         result[key]!['fuel'] = result[key]!['fuel']! + amount;
       }
       result[key]!['total'] = result[key]!['total']! + amount;
@@ -1414,14 +1469,6 @@ Future<void> restore() async {
         }
       }
 
-      if (category == 'وقود السيارة' &&
-          (record['liters'] is! num ||
-              (record['liters'] as num) <= 0 ||
-              record['literPrice'] is! num ||
-              (record['literPrice'] as num) <= 0)) {
-        throw const FormatException('بيانات تعبئة الوقود ناقصة');
-      }
-
       restoredExpenses.add(record);
     }
 
@@ -1597,6 +1644,8 @@ Future<void> restore() async {
       await store.setString('currency', currency as String);
       if (mounted) setState(() => newCurrency = currency == 'new');
     }
+    await license?.noteRecords(expenses.length + maintenanceRecords.length);
+    await Reminders.sync(oilDue: _oilDue);
     _checkOilAlert();
     message('تمت الاستعادة بنجاح');
   } catch (e) {
@@ -1629,30 +1678,48 @@ Future<void> exportExcel() async {
   try {
     final book = Excel.createExcel();
 
-    final expenseSheet = book['المصاريف'];
-    book.setDefaultSheet('المصاريف');
+    final fuelSheet = book['الوقود'];
+    final expenseSheet = book['مصاريف أخرى'];
+    book.setDefaultSheet('الوقود');
     book.delete('Sheet1');
-    expenseSheet.appendRow([
+    fuelSheet.appendRow([
       TextCellValue('التاريخ'),
-      TextCellValue('الفئة'),
       TextCellValue('المبلغ ($currencyShort)'),
       TextCellValue('كمية الوقود ليتر'),
       TextCellValue('سعر الليتر ($currencyShort)'),
       TextCellValue('قراءة العداد'),
       TextCellValue('الملاحظات'),
     ]);
+    expenseSheet.appendRow([
+      TextCellValue('التاريخ'),
+      TextCellValue('الفئة'),
+      TextCellValue('المبلغ ($currencyShort)'),
+      TextCellValue('قراءة العداد'),
+      TextCellValue('الملاحظات'),
+    ]);
 
     for (final e in expenses) {
       final d = DateTime.tryParse('${e['date'] ?? ''}');
-      expenseSheet.appendRow([
-        TextCellValue(d == null ? '' : dateFormat.format(d)),
-        TextCellValue('${e['category'] ?? ''}'),
-        _numberCell(e['amount']),
-        _numberCell(e['liters']),
-        _numberCell(e['literPrice']),
-        _numberCell(e['km']),
-        TextCellValue('${e['notes'] ?? ''}'),
-      ]);
+      final date = TextCellValue(d == null ? '' : dateFormat.format(d));
+      final notes = TextCellValue('${e['notes'] ?? ''}');
+      if (isFuel(e['category'])) {
+        fuelSheet.appendRow([
+          date,
+          _numberCell(e['amount']),
+          _numberCell(e['liters']),
+          _numberCell(e['literPrice']),
+          _numberCell(e['km']),
+          notes,
+        ]);
+      } else {
+        expenseSheet.appendRow([
+          date,
+          TextCellValue('${e['category'] ?? ''}'),
+          _numberCell(e['amount']),
+          _numberCell(e['km']),
+          notes,
+        ]);
+      }
     }
 
     final maintenanceSheet = book['الصيانة'];
@@ -1767,11 +1834,16 @@ Future<void> exportExcel() async {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: r.maintenance ? pale(const Color(0xFFFFF1DF)) : amPale,
-          child: Icon(r.maintenance ? Icons.build : Icons.receipt_long,
-            color: r.maintenance ? Colors.deepOrange : amColor),
+          child: Icon(
+            r.maintenance
+                ? Icons.build
+                : isFuel(r.title)
+                    ? Icons.local_gas_station
+                    : Icons.receipt_long,
+            color: r.maintenance || isFuel(r.title) ? Colors.deepOrange : amColor),
         ),
         title: Text(r.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text('${r.maintenance ? 'صيانة' : 'مصروف'} • ${dateFormat.format(r.date)}'
+        subtitle: Text('${r.maintenance ? 'صيانة' : isFuel(r.title) ? 'وقود' : 'مصروف'} • ${dateFormat.format(r.date)}'
             '${r.notes.isEmpty ? '' : '\n${r.notes}'}'),
         isThreeLine: r.notes.isNotEmpty,
         trailing: PopupMenuButton<String>(
@@ -1885,6 +1957,15 @@ Future<void> exportExcel() async {
   if (yes != true || !mounted) return;
 
   setState(() {
+    if (isMaintenance && group == oilChangeType) {
+      // من الأحدث إلى الأقدم ليعود الموعد خطوة خطوة.
+      for (final item in source) {
+        final d = DateTime.tryParse('${item['date'] ?? ''}');
+        if (d != null && sameMonth(d, month)) {
+          nextOilKm = undoOilChange(nextOilKm, item);
+        }
+      }
+    }
     source.removeWhere((item) {
       final d = DateTime.tryParse('${item['date'] ?? ''}');
       return d != null &&
@@ -2174,9 +2255,9 @@ if (v == 'guide') showUsageGuide();
             label: Text(monthLabel(selectedMonth))),
         ]),
         Row(children: [
-          _summaryCard('المصاريف', '${money.format(total)}', Icons.receipt_long),
+          _summaryCard('تعبئة الوقود', money.format(fuelTotal), Icons.local_gas_station, color: Colors.deepOrange),
           const SizedBox(width: 7),
-          _summaryCard('الوقود', '${money.format(fuelTotal)}', Icons.local_gas_station, color: Colors.deepOrange),
+          _summaryCard('مصاريف أخرى', money.format(total - fuelTotal), Icons.receipt_long),
         ]),
         Row(children: [
           _summaryCard('الصيانة', '${money.format(monthlyMaintenanceTotal)}', Icons.build),
@@ -2186,15 +2267,25 @@ if (v == 'guide') showUsageGuide();
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: FilledButton.icon(
-            onPressed: addExpense, icon: const Icon(Icons.add),
-            label: const Text('إضافة مصروف'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.deepOrange),
+            onPressed: () => addExpense(fuel: true),
+            icon: const Icon(Icons.local_gas_station),
+            label: const Text('تعبئة وقود'),
           )),
           const SizedBox(width: 8),
-          Expanded(child: OutlinedButton.icon(
-            onPressed: addMaintenance, icon: const Icon(Icons.build),
-            label: const Text('إضافة صيانة'),
+          Expanded(child: FilledButton.icon(
+            onPressed: () => addExpense(), icon: const Icon(Icons.add),
+            label: const Text('مصروف آخر'),
           )),
         ]),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: addMaintenance, icon: const Icon(Icons.build),
+            label: const Text('إضافة صيانة'),
+          ),
+        ),
         const SizedBox(height: 16),
         const Text('آخر العمليات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -2206,7 +2297,7 @@ if (v == 'guide') showUsageGuide();
         OutlinedButton.icon(
           onPressed: openUnifiedRegister,
           icon: const Icon(Icons.list_alt),
-          label: const Text('عرض جميع المصاريف والصيانة'),
+          label: const Text('عرض جميع السجلات'),
         ),
         const SizedBox(height: 12),
         Card(child: Padding(padding: const EdgeInsets.all(15), child: Column(
@@ -2246,14 +2337,14 @@ if (v == 'guide') showUsageGuide();
                     Text(monthLabel(DateTime.parse('${entry.key}-01')),
     style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 7),
-                    Text('مصروف ${money.format(values['expenses'] ?? 0)}', style: TextStyle(fontSize: 12, color: amColor)),
+                    Text('أخرى ${money.format((values['expenses'] ?? 0) - (values['fuel'] ?? 0))}', style: TextStyle(fontSize: 12, color: amColor)),
                     Text('وقود ${money.format(values['fuel'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
                     Text('صيانة ${money.format(values['maintenance'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.green)),
                   ]));
                 }).toList(),
               )),
               const SizedBox(height: 4),
-              Text('الإجمالي والمصاريف والوقود والصيانة لكل شهر • اختر شهرين أو أكثر',
+              Text('الوقود والمصاريف الأخرى والصيانة لكل شهر • اختر شهرين أو أكثر',
                 style: TextStyle(fontSize: 13, color: mutedColor)),
             ],
           ],
@@ -2269,8 +2360,8 @@ if (v == 'guide') showUsageGuide();
           if (i == 1) openUnifiedRegister();
           if (i == 2) editCar();
           if (i == 3) {
-            showModalBottomSheet<void>(context: context, builder: (ctx) => SafeArea(
-              child: Wrap(children: [
+            showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (ctx) => SafeArea(
+              child: SingleChildScrollView(child: Wrap(children: [
                 ListTile(leading: const Icon(Icons.key), title: const Text('الاشتراك'),
                   onTap: () { Navigator.pop(ctx); showSubscription(); }),
                 ListTile(leading: const Icon(Icons.settings), title: const Text('الإعدادات'),
@@ -2283,7 +2374,11 @@ if (v == 'guide') showUsageGuide();
                   onTap: () { Navigator.pop(ctx); saveBackupToDevice(); }),
                 ListTile(leading: const Icon(Icons.restore), title: const Text('استعادة نسخة'),
                   onTap: () { Navigator.pop(ctx); restore(); }),
-              ]),
+                ListTile(leading: const Icon(Icons.music_note), title: const Text('اختيار صوت تنبيه الزيت'),
+                  onTap: () { Navigator.pop(ctx); chooseOilAlertSound(); }),
+                ListTile(leading: const Icon(Icons.menu_book), title: const Text('دليل المستخدم'),
+                  onTap: () { Navigator.pop(ctx); showUsageGuide(); }),
+              ])),
             ));
           }
         },
@@ -2378,8 +2473,7 @@ class UnifiedRegisterPage extends StatefulWidget {
 
 class _UnifiedRegisterPageState
     extends State<UnifiedRegisterPage> {
-  static const String _fuel = 'وقود السيارة';
-  static const List<String> _tabs = ['الكل', 'الصيانة', 'المصاريف', 'الوقود'];
+  static const List<String> _tabs = ['الكل', 'الوقود', 'مصاريف أخرى', 'الصيانة'];
 
   /// null تعني كل الأشهر.
   DateTime? selectedMonth;
@@ -2456,8 +2550,8 @@ class _UnifiedRegisterPageState
 
   bool _inTab(_Record r) => switch (tab) {
         'الصيانة' => r.maintenance,
-        'المصاريف' => !r.maintenance && r.title != _fuel,
-        'الوقود' => !r.maintenance && r.title == _fuel,
+        'مصاريف أخرى' => !r.maintenance && !isFuel(r.title),
+        'الوقود' => !r.maintenance && isFuel(r.title),
         _ => true,
       };
 
@@ -2609,7 +2703,7 @@ class _UnifiedRegisterPageState
   }
 
   Widget _tile(_Record r) {
-    final isFuel = !r.maintenance && r.title == _fuel;
+    final fuel = !r.maintenance && isFuel(r.title);
     final liters = (r.data['liters'] as num?)?.toDouble();
     final price = (r.data['literPrice'] as num?)?.toDouble();
     return Card(
@@ -2620,17 +2714,17 @@ class _UnifiedRegisterPageState
           child: Icon(
             r.maintenance
                 ? Icons.build
-                : isFuel
+                : fuel
                     ? Icons.local_gas_station
                     : Icons.receipt_long,
-            color: r.maintenance || isFuel ? Colors.deepOrange : amColor,
+            color: r.maintenance || fuel ? Colors.deepOrange : amColor,
           ),
         ),
         title: Text('${r.title} • ${widget.money.format(r.amount)} ل.س',
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text([
           '${widget.dateFormat.format(r.date)} • العداد: ${r.data['km'] ?? '-'}',
-          if (isFuel && liters != null)
+          if (fuel && liters != null)
             '${liters.toStringAsFixed(2)} ليتر × ${widget.money.format(price ?? 0)}',
           if (r.notes.isNotEmpty) r.notes,
         ].join('\n')),
