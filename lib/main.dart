@@ -415,6 +415,15 @@ void initState() {
     await Reminders.sync(oilDue: _oilDue);
   }
 
+  /// النافذة ما زالت تُغلق بحركتها، فلا نتخلص من حقولها فوراً.
+  void _disposeLater(List<TextEditingController> controllers) {
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      for (final controller in controllers) {
+        controller.dispose();
+      }
+    });
+  }
+
   void message(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -613,8 +622,7 @@ Future<void> silenceOilAlert() async {
       await saveData();
       message('تم حفظ بيانات السيارة');
     }
-    type.dispose();
-    number.dispose();
+    _disposeLater([type, number]);
   }
 
   Future<void> editOdometer() async {
@@ -655,8 +663,7 @@ Future<void> silenceOilAlert() async {
         message('تم حفظ بيانات العداد');
       }
     }
-    current.dispose();
-    next.dispose();
+    _disposeLater([current, next]);
   }
 
   Future<DateTime?> _pickDate(DateTime initial) {
@@ -1039,7 +1046,7 @@ Future<void> silenceOilAlert() async {
           ? (old == null ? 'تمت إضافة تعبئة الوقود' : 'تم تعديل تعبئة الوقود')
           : (old == null ? 'تمت إضافة المصروف' : 'تم تعديل المصروف'));
     }
-    amount.dispose(); liters.dispose(); literPrice.dispose(); km.dispose(); notes.dispose();
+    _disposeLater([amount, liters, literPrice, km, notes]);
   }
 
   Future<void> addMaintenance({int? editIndex}) async {
@@ -1155,7 +1162,7 @@ Future<void> silenceOilAlert() async {
       _checkOilAlert();
       message(old == null ? 'تمت إضافة الصيانة' : 'تم تعديل الصيانة');
     }
-    amount.dispose(); km.dispose(); notes.dispose(); interval.dispose();
+    _disposeLater([amount, km, notes, interval]);
   }
 
   Future<void> deleteRecord(_Record record) async {
