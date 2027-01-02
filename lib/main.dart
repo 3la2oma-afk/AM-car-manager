@@ -1294,7 +1294,8 @@ Future<void> silenceOilAlert() async {
           result['nextOil'] = next;
           nextOilKm = next;
           _oilAlertPlayed = false;
-          await _oilAudioPlayer.stop();
+          // لا ينتظر الحفظ الصوت، فعطل الصوت لا يضيّع القيد.
+          unawaited(_oilAudioPlayer.stop().catchError((Object _) {}));
           await prefs?.setInt('oilInterval', every);
         }
       }
