@@ -269,6 +269,33 @@ void main() {
     expect(parseAmount('50,000'), 50000);
   });
 
+  testWidgets('switching currency always converts', (tester) async {
+    ignoreMissingPlugins();
+    phone(tester, 2200);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('currency', 'new');
+    await openHome(tester);
+    await tester.tap(find.text('المزيد'));
+    await settle(tester);
+    await tester.tap(find.text('الإعدادات'));
+    await settle(tester);
+    await tester.tap(find.text('العملة'));
+    await settle(tester);
+    await tester.tap(find.text('الليرة القديمة'));
+    await settle(tester);
+    expect(find.text('لا، الأرقام صحيحة'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'حوّل'));
+    await settle(tester);
+    final saved =
+        await tester.runAsync(() => RecordStore.load(maintenance: false));
+    expect(saved!.single['amount'], 5000000);
+  });
+
+  test('dates after the end of 2027 are refused', () {
+    expect(isAfterLimit(DateTime(2027, 12, 31, 23, 59)), isFalse);
+    expect(isAfterLimit(DateTime(2028, 1, 1)), isTrue);
+  });
+
   test('refuses impossible numbers', () {
     expect(parseDecimal('Infinity'), isNull);
     expect(parseDecimal('NaN'), isNull);

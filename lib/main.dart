@@ -30,7 +30,7 @@ import 'support.dart';
 const String logoAsset = '1797995880145.png';
 
 /// يطابق رقم الإصدار في pubspec.yaml.
-const String appVersion = '2.4.2';
+const String appVersion = '2.4.3';
 
 const String fuelCategory = 'وقود السيارة';
 
@@ -94,6 +94,12 @@ double? parseAmount(String text) {
   }
   return parseDecimal(text);
 }
+
+/// آخر تاريخ يقبله التطبيق للقيود.
+final DateTime lastRecordDate = DateTime(2027, 12, 31);
+
+bool isAfterLimit(DateTime d) =>
+    DateTime(d.year, d.month, d.day).isAfter(lastRecordDate);
 
 final Map<String, DateTime?> _dates = {};
 
@@ -737,7 +743,7 @@ Future<void> silenceOilAlert() async {
 
   Future<DateTime?> _pickDate(DateTime initial) {
   final first = DateTime(2000);
-  final last = DateTime(2100, 12, 31);
+  final last = lastRecordDate;
 
   final safeInitial = initial.isAfter(last)
       ? last
@@ -942,7 +948,6 @@ Future<void> silenceOilAlert() async {
     if (choice == null || choice == newCurrency || !mounted) return;
     final hasRecords = expenses.isNotEmpty || maintenanceRecords.isNotEmpty;
 
-    var convert = false;
     if (hasRecords) {
       final sample = ((expenses.isNotEmpty ? expenses : maintenanceRecords)
               .first['amount'] as num?) ??
@@ -951,39 +956,33 @@ Future<void> silenceOilAlert() async {
           choice ? sample / oldPerNew : (sample * oldPerNew).toDouble());
       final example =
           'مثال من سجلك: ${money.format(sample)} تصبح ${money.format(converted)}';
-      final answer = await showDialog<bool>(
+      final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('المبالغ المسجلة سابقاً'),
-          content: Text('${choice
-              ? 'هل تريد تحويلها إلى الليرة الجديدة (القسمة على $oldPerNew)؟'
-              : 'هل تريد تحويلها إلى الليرة القديمة (الضرب بـ $oldPerNew)؟'}'
+          title: const Text('تحويل المبالغ'),
+          content: Text('ستُحوَّل كل المبالغ المسجلة إلى '
+              '${choice ? 'الليرة الجديدة (القسمة على $oldPerNew)' : 'الليرة القديمة (الضرب بـ $oldPerNew)'}.'
               '\n\n$example'),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.pop(ctx, false),
               child: const Text('إلغاء'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('حوّل'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('لا، الأرقام صحيحة'),
             ),
           ],
         ),
       );
-      if (answer == null || !mounted) return;
-      convert = answer;
+      if (ok != true || !mounted) return;
     }
 
     final oldExpenses = [for (final r in expenses) {...r}];
     final oldMaintenance = [for (final r in maintenanceRecords) {...r}];
     final oldCurrency = newCurrency;
     setState(() {
-      if (convert) {
+      if (hasRecords) {
         convertRecords(expenses, toNew: choice);
         convertRecords(maintenanceRecords, toNew: choice);
       }
@@ -1107,6 +1106,10 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
+            if (isAfterLimit(date)) {
+              message('التسجيل متاح حتى نهاية 2027 فقط');
+              return;
+            }
             final parsed = parseAmount(amount.text);
             final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
@@ -1213,6 +1216,10 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
+            if (isAfterLimit(date)) {
+              message('التسجيل متاح حتى نهاية 2027 فقط');
+              return;
+            }
             final parsed = parseAmount(amount.text);
             final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
