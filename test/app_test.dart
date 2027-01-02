@@ -184,7 +184,7 @@ void main() {
     expect(saved!.single['amount'], 50000);
   });
 
-  testWidgets('choosing the same currency again never converts',
+  testWidgets('the current currency cannot be chosen again',
       (tester) async {
     ignoreMissingPlugins();
     phone(tester, 2200);
@@ -197,9 +197,11 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('العملة'));
     await settle(tester);
-    await tester.tap(find.text('الليرة الجديدة'));
-    await settle(tester);
-    expect(find.text('المبالغ المسجلة سابقاً'), findsNothing);
+    bool enabled(String name) => tester
+        .widget<ListTile>(find.widgetWithText(ListTile, name))
+        .enabled;
+    expect(enabled('الليرة الجديدة'), isFalse);
+    expect(enabled('الليرة القديمة'), isTrue);
   });
 
   testWidgets('small phone with large font does not overflow', (tester) async {
@@ -210,7 +212,7 @@ void main() {
     await openHome(tester);
   });
 
-  testWidgets('a new customer sees no oil warning and no conversion',
+  testWidgets('a new customer sees no oil warning',
       (tester) async {
     ignoreMissingPlugins();
     SharedPreferences.setMockInitialValues({});
@@ -229,8 +231,6 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
     await settle(tester);
     expect(find.textContaining('تجاوزت'), findsNothing);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('currency'), 'new');
   });
 
   testWidgets('editing a mistyped oil change fixes the next date',

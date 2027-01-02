@@ -30,7 +30,7 @@ import 'support.dart';
 const String logoAsset = '1797995880145.png';
 
 /// يطابق رقم الإصدار في pubspec.yaml.
-const String appVersion = '2.4.1';
+const String appVersion = '2.4.2';
 
 const String fuelCategory = 'وقود السيارة';
 
@@ -353,13 +353,6 @@ void initState() {
       nextOilKm = prefs!.getInt('nextOilKm') ?? 0;
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
       oilAlertMuted = false;
-
-      // من لم يستعمل نسخة سبقت اختيار العملة فمبالغه بالجديدة.
-      if (prefs!.getString('currency') == null &&
-          !prefs!.containsKey('expenses') &&
-          !prefs!.containsKey('maintenanceRecords')) {
-        await prefs!.setString('currency', 'new');
-      }
 
       await _loadRecords();
     } catch (e) {
@@ -939,16 +932,15 @@ Future<void> silenceOilAlert() async {
                   ? Icons.radio_button_checked
                   : Icons.radio_button_off),
               title: Text(isNew ? 'الليرة الجديدة' : 'الليرة القديمة'),
+              // العملة الحالية معلّمة ولا تُضغط.
+              enabled: newCurrency != isNew,
               onTap: () => Navigator.pop(ctx, isNew),
             ),
         ],
       ),
     );
-    if (choice == null || !mounted) return;
+    if (choice == null || choice == newCurrency || !mounted) return;
     final hasRecords = expenses.isNotEmpty || maintenanceRecords.isNotEmpty;
-    // اختيار العملة الحالية مرة ثانية لا يعرض التحويل.
-    final chosenBefore = prefs?.getString('currency') != null;
-    if (choice == newCurrency && (!hasRecords || chosenBefore)) return;
 
     var convert = false;
     if (hasRecords) {
