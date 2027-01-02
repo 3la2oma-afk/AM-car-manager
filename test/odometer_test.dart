@@ -40,4 +40,22 @@ void main() {
     expect(undoOilChange(6200, record), 5000);
     expect(undoOilChange(9000, record), 9000);
   });
+
+  test('correcting the oil change record moves the next date', () {
+    final record = {'km': 1500000, 'nextOil': 1505000, 'oilEvery': 5000};
+    expect(
+        correctedNextOil(
+            nextOil: 1505000, record: record, km: 150000, every: 5000),
+        155000);
+    // الموعد تغير بعده، فلا يلمسه هذا القيد.
+    expect(
+        correctedNextOil(
+            nextOil: 9000, record: record, km: 150000, every: 5000),
+        isNull);
+    expect(oilIntervalOf({'km': 1000, 'nextOil': 4000}), 3000);
+  });
+
+  test('no next date without any odometer reading', () {
+    expect(nextOilAfterChange(current: 0, every: 5000), isNull);
+  });
 }

@@ -210,6 +210,65 @@ void main() {
     await openHome(tester);
   });
 
+  testWidgets('a new customer sees no oil warning and no conversion',
+      (tester) async {
+    ignoreMissingPlugins();
+    SharedPreferences.setMockInitialValues({});
+    phone(tester, 2200);
+    await openHome(tester);
+    expect(find.textContaining('لم يُحدَّد موعد الزيت'), findsOneWidget);
+
+    await tester.tap(find.text('تعبئة وقود'));
+    await settle(tester);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'كمية الوقود (ليتر)'), '10');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'سعر الليتر بالليرة الجديدة'), '100');
+    await tester.enterText(
+        find.widgetWithText(TextField, 'قراءة العداد (اختياري)'), '150000');
+    await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
+    await settle(tester);
+    expect(find.textContaining('تجاوزت'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('currency'), 'new');
+  });
+
+  testWidgets('editing a mistyped oil change fixes the next date',
+      (tester) async {
+    ignoreMissingPlugins();
+    SharedPreferences.setMockInitialValues({});
+    phone(tester, 2200);
+    await openHome(tester);
+    final km = find.widgetWithText(TextField, 'قراءة العداد (اختياري)');
+
+    await tester.tap(find.text('إضافة صيانة'));
+    await settle(tester);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'التكلفة بالليرة الجديدة'), '700');
+    await tester.enterText(km, '1500000');
+    await tester.tap(find.widgetWithText(FilledButton, 'إضافة'));
+    await settle(tester);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('nextOilKm'), 1505000);
+
+    await tester.tap(find.descendant(
+        of: find.byType(ListTile), matching: find.byIcon(Icons.more_vert)));
+    await settle(tester);
+    await tester.tap(find.text('تعديل').last);
+    await settle(tester);
+    await tester.enterText(km, '150000');
+    await tester.tap(find.widgetWithText(FilledButton, 'حفظ التعديل'));
+    await settle(tester);
+    expect(prefs.getInt('nextOilKm'), 155000);
+    expect(prefs.getInt('currentKm'), 150000);
+  });
+
+  test('a dot between thousands is not a fraction in amounts', () {
+    expect(parseAmount('50.000'), 50000);
+    expect(parseAmount('12.5'), 12.5);
+    expect(parseAmount('50,000'), 50000);
+  });
+
   test('refuses impossible numbers', () {
     expect(parseDecimal('Infinity'), isNull);
     expect(parseDecimal('NaN'), isNull);

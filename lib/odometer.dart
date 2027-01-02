@@ -26,6 +26,8 @@ const String oilChangeType = 'تغيير زيت';
 /// موعد الزيت بعد تسجيل تغيير جديد، أو null إن كان القيد قديماً.
 int? nextOilAfterChange(
     {required int current, int? km, required int every, int? lastOilKm}) {
+  // لا يُعرف العداد بعد، فلا يُحسب موعد.
+  if (km == null && current <= 0) return null;
   // قديم: هناك تغيير أحدث منه، أو أن موعده التالي قد مضى أصلاً.
   if (km != null &&
       ((lastOilKm != null && km < lastOilKm) || km + every <= current)) {
@@ -40,4 +42,26 @@ int undoOilChange(int nextOil, Map<String, dynamic> record) {
   return set is num && previous is num && set.toInt() == nextOil
       ? previous.toInt()
       : nextOil;
+}
+
+/// عدد الكيلومترات الذي أُدخل لقيد تغيير الزيت، إن أمكن معرفته.
+int? oilIntervalOf(Map<String, dynamic> record) {
+  final every = record['oilEvery'], set = record['nextOil'], km = record['km'];
+  if (every is num) return every.toInt();
+  if (set is num && km is num && set > km) return set.toInt() - km.toInt();
+  return null;
+}
+
+/// الموعد الصحيح بعد تعديل القيد الذي حدد الموعد الحالي،
+/// أو null إن لم يكن هذا القيد هو الذي حدده.
+int? correctedNextOil(
+    {required int nextOil,
+    required Map<String, dynamic> record,
+    int? km,
+    required int every}) {
+  final set = record['nextOil'];
+  if (set is! num || set.toInt() != nextOil) return null;
+  if (km != null) return km + every;
+  final oldEvery = oilIntervalOf(record);
+  return oldEvery == null ? null : set.toInt() - oldEvery + every;
 }

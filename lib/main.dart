@@ -25,11 +25,12 @@ import 'tank.dart';
 import 'theme.dart';
 import 'reminders.dart';
 import 'splash.dart';
+import 'support.dart';
 
 const String logoAsset = '1797995880145.png';
 
 /// يطابق رقم الإصدار في pubspec.yaml.
-const String appVersion = '2.4.0';
+const String appVersion = '2.4.1';
 
 const String fuelCategory = 'وقود السيارة';
 
@@ -83,6 +84,15 @@ double? parseDecimal(String text) {
   // نرفض Infinity وNaN والأرقام غير المعقولة.
   if (value == null || !value.isFinite || value.abs() > 1e12) return null;
   return value;
+}
+
+/// في المبالغ: 50.000 تعني خمسين ألفاً، فلا كسور بثلاث خانات في الليرة.
+double? parseAmount(String text) {
+  final t = normalizeDigits(text).replaceAll(' ', '');
+  if (RegExp(r'^[1-9]\d{0,2}(\.\d{3})+$').hasMatch(t)) {
+    return parseDecimal(t.replaceAll('.', ''));
+  }
+  return parseDecimal(text);
 }
 
 final Map<String, DateTime?> _dates = {};
@@ -224,7 +234,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int currentKm = 0;
   int? manualKm;
   List<int> _savedKms = [];
-  int nextOilKm = 5000;
+  /// صفر يعني أن الموعد لم يُحدَّد بعد.
+  int nextOilKm = 0;
   String oilAlertSoundPath = '';
 
   List<Map<String, dynamic>> expenses = [];
@@ -339,9 +350,16 @@ void initState() {
       photoPath = prefs!.getString('photoPath') ?? '';
       newCurrency = prefs!.getString('currency') != 'old';
       currentKm = prefs!.getInt('currentKm') ?? 0;
-      nextOilKm = prefs!.getInt('nextOilKm') ?? 5000;
+      nextOilKm = prefs!.getInt('nextOilKm') ?? 0;
       oilAlertSoundPath = prefs!.getString('oilAlertSoundPath') ?? '';
       oilAlertMuted = false;
+
+      // من لم يستعمل نسخة سبقت اختيار العملة فمبالغه بالجديدة.
+      if (prefs!.getString('currency') == null &&
+          !prefs!.containsKey('expenses') &&
+          !prefs!.containsKey('maintenanceRecords')) {
+        await prefs!.setString('currency', 'new');
+      }
 
       await _loadRecords();
     } catch (e) {
@@ -503,7 +521,7 @@ void _checkOilAlert() {
 
   final remaining = nextOilKm - currentKm;
 
-  if (remaining <= 500) {
+  if (_oilDue) {
     _oilAlertPlayed = true;
     unawaited(_playOilAlert());
 
@@ -681,7 +699,8 @@ Future<void> silenceOilAlert() async {
 
   Future<void> editOdometer() async {
     final current = TextEditingController(text: '$currentKm');
-    final next = TextEditingController(text: '$nextOilKm');
+    final next =
+        TextEditingController(text: nextOilKm > 0 ? '$nextOilKm' : '');
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -692,7 +711,9 @@ Future<void> silenceOilAlert() async {
               decoration: const InputDecoration(labelText: 'العداد الحالي (كم)')),
           const SizedBox(height: 12),
           TextField(controller: next, keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'عداد تغيير الزيت القادم')),
+              decoration: const InputDecoration(
+                  labelText: 'عداد تغيير الزيت القادم',
+                  helperText: 'اتركه فارغاً إن لم تعرفه')),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -702,7 +723,7 @@ Future<void> silenceOilAlert() async {
     );
     if (result == true && mounted) {
       final c = parseInteger(current.text);
-      final n = parseInteger(next.text);
+      final n = next.text.trim().isEmpty ? 0 : parseInteger(next.text);
       if (c == null || n == null || c < 0 || n < 0) {
         message('يرجى إدخال أرقام صحيحة');
       } else {
@@ -793,6 +814,23 @@ Future<void> silenceOilAlert() async {
               icon: const Icon(Icons.copy),
               label: const Text('نسخ الرقم'),
             ),
+            if (supportPhone.isNotEmpty) ...[
+              const Text('للاشتراك راسل البائع على واتساب:'),
+              const SelectableText(
+                supportPhone,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(
+                      const ClipboardData(text: supportPhone));
+                  message('تم نسخ رقم البائع');
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('نسخ رقم البائع'),
+              ),
+            ],
             TextField(
               controller: code,
               maxLines: 3,
@@ -935,12 +973,12 @@ Future<void> silenceOilAlert() async {
               child: const Text('إلغاء'),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('لا، الأرقام صحيحة'),
-            ),
-            FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('حوّل'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('لا، الأرقام صحيحة'),
             ),
           ],
         ),
@@ -998,10 +1036,10 @@ Future<void> silenceOilAlert() async {
     // آخر حقل كتبه المستخدم لا نغيّره؛ نحسب الحقل الآخر فقط.
     var byAmount = false;
     void recalc() {
-      final p = parseDecimal(literPrice.text);
+      final p = parseAmount(literPrice.text);
       if (p == null || p <= 0) return;
       if (byAmount) {
-        final a = parseDecimal(amount.text);
+        final a = parseAmount(amount.text);
         if (a != null && a > 0) liters.text = (a / p).toStringAsFixed(2);
       } else {
         final l = parseDecimal(liters.text);
@@ -1077,12 +1115,12 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final parsed = parseDecimal(amount.text);
+            final parsed = parseAmount(amount.text);
             final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
             final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
             final fuelLiters = parseDecimal(liters.text);
-            final fuelPrice = parseDecimal(literPrice.text);
+            final fuelPrice = parseAmount(literPrice.text);
             if (value == null || value <= 0 || (kmText.isNotEmpty && (kmValue == null || kmValue < 0))) {
               message('تحقق من المبلغ وقراءة العداد');
               return;
@@ -1137,8 +1175,10 @@ Future<void> silenceOilAlert() async {
     final km = TextEditingController(text: old == null ? '' : '${old['km'] ?? ''}');
     final notes = TextEditingController(text: old == null ? '' : '${old['notes'] ?? ''}');
     final oldType = '${old?['type'] ?? ''}';
-    final interval = TextEditingController(
-        text: '${prefs?.getInt('oilInterval') ?? 5000}');
+    final shownEvery = (old == null ? null : oilIntervalOf(old)) ??
+        prefs?.getInt('oilInterval') ??
+        5000;
+    final interval = TextEditingController(text: '$shownEvery');
     final types = <String>[
       ...maintenanceTypes,
       if (oldType.isNotEmpty && !maintenanceTypes.contains(oldType)) oldType,
@@ -1157,7 +1197,7 @@ Future<void> silenceOilAlert() async {
             items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
             onChanged: (v) { if (v != null) refresh(() => type = v); },
           ),
-          if (type == oilChangeType && (old == null || oldType != oilChangeType)) ...[
+          if (type == oilChangeType) ...[
             const SizedBox(height: 12),
             TextField(controller: interval, keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
@@ -1181,7 +1221,7 @@ Future<void> silenceOilAlert() async {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           FilledButton(onPressed: () {
-            final parsed = parseDecimal(amount.text);
+            final parsed = parseAmount(amount.text);
             final value = parsed == null ? null : cleanAmount(parsed);
             final kmText = km.text.trim();
             final kmValue = kmText.isEmpty ? null : parseInteger(kmText);
@@ -1190,16 +1230,15 @@ Future<void> silenceOilAlert() async {
               return;
             }
             final every = parseInteger(interval.text);
-            final newOil = type == oilChangeType &&
-                (old == null || oldType != oilChangeType);
-            if (newOil && (every == null || every <= 0)) {
+            final isOil = type == oilChangeType;
+            if (isOil && (every == null || every <= 0)) {
               message('أدخل عدد الكيلومترات حتى الزيت القادم');
               return;
             }
             Navigator.pop(ctx, {
               'type': type, 'amount': value, 'km': kmValue,
               'date': date.toIso8601String(), 'notes': notes.text.trim(),
-              if (newOil) 'oilEvery': every,
+              if (isOil) 'oilEvery': every,
               // التعديل لا يمسح ما يلزم للتراجع عند الحذف.
               if (old != null && type == oilChangeType) ...{
                 if (old['nextOil'] != null) 'nextOil': old['nextOil'],
@@ -1212,27 +1251,46 @@ Future<void> silenceOilAlert() async {
     );
 
     var oilIgnored = false;
+    var oilNeedsKm = false;
     if (result != null && mounted) {
       final enteredKm = result['km'] as int?;
-      final every = result.remove('oilEvery') as int?;
-      if (every != null) {
-        // أعلى عداد في قيود الزيت الأخرى.
-        int? lastOilKm;
-        for (var i = 0; i < maintenanceRecords.length; i++) {
-          final r = maintenanceRecords[i];
-          final k = r['km'];
-          if (i != editIndex && r['type'] == oilChangeType && k is num) {
-            if (lastOilKm == null || k > lastOilKm) lastOilKm = k.toInt();
+      final every = result['oilEvery'] as int?;
+      final oldOil =
+          old != null && old['type'] == oilChangeType ? old : null;
+      // تعديل الملاحظات أو التكلفة وحدها لا يغيّر موعد الزيت.
+      if (every != null &&
+          (oldOil == null ||
+              oldOil['km'] != enteredKm ||
+              every != shownEvery)) {
+        // تصحيح القيد الذي حدد الموعد الحالي يصحح الموعد.
+        var next = oldOil == null
+            ? null
+            : correctedNextOil(
+                nextOil: nextOilKm,
+                record: oldOil,
+                km: enteredKm,
+                every: every);
+        final corrected = next != null;
+        if (!corrected && (oldOil == null || oldOil['nextOil'] == null)) {
+          // أعلى عداد في قيود الزيت الأخرى.
+          int? lastOilKm;
+          for (var i = 0; i < maintenanceRecords.length; i++) {
+            final r = maintenanceRecords[i];
+            final k = r['km'];
+            if (i != editIndex && r['type'] == oilChangeType && k is num) {
+              if (lastOilKm == null || k > lastOilKm) lastOilKm = k.toInt();
+            }
           }
+          next = nextOilAfterChange(
+              current: currentKm,
+              km: enteredKm,
+              every: every,
+              lastOilKm: lastOilKm);
+          oilNeedsKm = next == null && enteredKm == null && currentKm <= 0;
+          oilIgnored = next == null && !oilNeedsKm;
+          if (next != null) result['prevNextOil'] = nextOilKm;
         }
-        final next = nextOilAfterChange(
-            current: currentKm,
-            km: enteredKm,
-            every: every,
-            lastOilKm: lastOilKm);
-        oilIgnored = next == null;
         if (next != null) {
-          result['prevNextOil'] = nextOilKm;
           result['nextOil'] = next;
           nextOilKm = next;
           _oilAlertPlayed = false;
@@ -1263,7 +1321,9 @@ Future<void> silenceOilAlert() async {
       });
       if (!await saveData()) return;
       _checkOilAlert();
-      if (oilIgnored) {
+      if (oilNeedsKm) {
+        message('حُفظت الصيانة. أدخل قراءة العداد ليُحسب موعد الزيت.');
+      } else if (oilIgnored) {
         message('حُفظت الصيانة، ولم يتغير موعد الزيت لأن القيد أقدم.');
       } else {
         message(old == null ? 'تمت إضافة الصيانة' : 'تم تعديل الصيانة');
@@ -1580,7 +1640,7 @@ Future<void> restore() async {
     final restoredCurrentKm =
         currentValue == null ? 0 : (currentValue as num).toInt();
     final restoredNextOilKm =
-        nextValue == null ? 5000 : (nextValue as num).toInt();
+        nextValue == null ? 0 : (nextValue as num).toInt();
 
     if (restoredCurrentKm < 0 || restoredNextOilKm < 0) {
       throw const FormatException('قراءات العداد لا يمكن أن تكون سالبة');
@@ -2130,7 +2190,7 @@ Future<void> deleteSelectedCategory(
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final remaining = nextOilKm - currentKm;
-    final oilDue = remaining <= 500;
+    final oilDue = _oilDue;
     final recent = allRecordsSorted.take(3).toList();
     final compare = selectedMonthsComparison();
 
@@ -2323,7 +2383,8 @@ if (v == 'guide') showUsageGuide();
             ]),
             Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
               Expanded(child: _odometerValue('العداد الحالي', money.format(currentKm))),
-              Expanded(child: _odometerValue('موعد الزيت القادم', money.format(nextOilKm))),
+              Expanded(child: _odometerValue('موعد الزيت القادم',
+                  nextOilKm > 0 ? money.format(nextOilKm) : '—')),
             ]),
             const SizedBox(height: 10),
             Container(
@@ -2334,14 +2395,20 @@ if (v == 'guide') showUsageGuide();
               ),
               child: Column(children: [
                 Text(
-                  remaining < 0
+                  nextOilKm <= 0
+                      ? 'لم يُحدَّد موعد الزيت بعد. اضغط "تعديل" لتحديده.'
+                      : remaining < 0
                       ? 'تجاوزت موعد تغيير الزيت بـ ${money.format(remaining.abs())} كم'
                       : remaining == 0
                           ? 'حان موعد تغيير الزيت الآن'
                           : 'المتبقي ${money.format(remaining)} كم لتغيير الزيت',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.bold,
-                    color: oilDue ? Colors.red : Colors.green.shade800),
+                    color: oilDue
+                        ? Colors.red
+                        : nextOilKm <= 0
+                            ? mutedColor
+                            : Colors.green.shade800),
                 ),
                    if (oilDue && oilAlertSoundPath.isNotEmpty)
   TextButton.icon(
